@@ -787,6 +787,7 @@
     ADVANCE_EVERY: 5,
     ADVANCE_DURATION: 0.95,
     ADVANCE_STEP: 10,
+    ADVANCE_HOLD: 0.8,
     POST_ADVANCE_DELAY: 0.45,
     SECTOR_COUNT: 47,
     FOV: 72 * Math.PI / 180,
@@ -1329,7 +1330,7 @@
   }
 
   class GameMap {
-    constructor(seed, width, height, cells, sectors, covers, coverPoints, spawnPoints, start, stats, materials) {
+    constructor(seed, width, height, cells, sectors, covers, coverPoints, spawnPoints, start, stats, materials, props) {
       this.seed = seed;
       this.width = width;
       this.height = height;
@@ -1341,6 +1342,7 @@
       this.start = start;
       this.stats = stats;
       this.wallMaterials = materials || new Uint8Array(cells.length);
+      this.props = props || [];
     }
 
     cellAt(cx, cy) {
@@ -1384,8 +1386,19 @@
     }
   }
 
+  // 6 类原创坝体地下舱室（与 4 套恒定照明材质主题解耦，palette 只决定材质变体）
+  const DAM_ARCHS = Object.freeze(['gallery', 'gatehouse', 'spillway', 'pump', 'service', 'lock']);
+  const DAM_ARCH_INFO = Object.freeze({
+    gallery: Object.freeze({ name: '主廊道', palette: 0 }),
+    gatehouse: Object.freeze({ name: '闸门机房', palette: 1 }),
+    spillway: Object.freeze({ name: '泄洪隧洞', palette: 2 }),
+    pump: Object.freeze({ name: '泵房集水区', palette: 3 }),
+    service: Object.freeze({ name: '配电管廊', palette: 0 }),
+    lock: Object.freeze({ name: '检修闸室', palette: 1 })
+  });
+
   const MapGenerator = {
-    // 程序化“分段射击长廊”：每段 = 8 格深房间 + 2 格深颈口，观察点间距固定 10 格
+    // 程序化“坝体地下廊道”：47 段 × 每段 10 格；6 类原创舱室轮换，始终保持 3 条固定通道、段间中心线贯通与视角内刷怪
     generate(seed) {
       const sectorCount = CONFIG.SECTOR_COUNT;
       const height = 11;
@@ -1399,10 +1412,26 @@
       const setCover = (x, y) => {
         if (x >= 0 && x < width && y >= 0 && y < height) cells[idx(x, y)] = TILE.COVER;
       };
+      const fillRect = (x0, x1, y0, y1, fn) => {
+        for (let x = x0; x <= x1; x++) {
+          for (let y = y0; y <= y1; y++) fn(x, y);
+        }
+      };
       const sectors = [];
       const covers = [];
       const coverPoints = [];
       const spawnPoints = [];
+      const allProps = [];
+      // sector 0 固定主廊道；其余按 6 类循环轮换，相位由种子决定（相邻两段必不同）
+      const archPhase = 1 + (hashSeed((seed ^ 0x2f6e2b1) >>> 0) % 4);
+      const propPool = {
+        gallery: ['lamp', 'sandbags', 'panel', 'pipeStack'],
+        gatehouse: ['gateWinch', 'lamp', 'panel', 'valve'],
+        spillway: ['valve', 'pipeStack', 'lamp', 'sandbags'],
+        pump: ['panel', 'valve', 'pipeStack', 'lamp'],
+        service: ['panel', 'reel', 'lamp', 'pipeStack'],
+        lock: ['gateWinch', 'valve', 'lamp', 'sandbags', 'panel']
+      };
 
       for (let s = 0; s < sectorCount; s++) {
         const baseX = 2 + s * CONFIG.ADVANCE_STEP;
@@ -1411,33 +1440,125 @@
         const neckX0 = baseX + 8;
         const neckX1 = baseX + 9;
         const vantageX = baseX + 0.8;
-        const roomW = rng() < 0.5 ? 7 : 9;
-        const yStart = Math.round(LANE_CAMERA_Y - roomW / 2);
-        for (let x = bayX0; x <= bayX1; x++) {
-          for (let y = yStart; y < yStart + roomW; y++) setFloor(x, y);
-        }
-        for (let x = neckX0; x <= neckX1; x++) {
-          for (let y = 4; y <= 6; y++) setFloor(x, y);
-        }
-
-        // 侧边掩体：只占用远离中心线的两侧格，绝不侵入三条通道（y = 4.0 / 5.5 / 7.0）
-        const sideRows = roomW === 9 ? [1, 2, 8, 9] : [2, 8];
-        const wantedCovers = 2 + rng.int(0, 1);
+        const arch = s === 0 ? 'gallery' : DAM_ARCHS[(s + archPhase) % 6];
+        let yStart = 2;
+        let roomW = 7;
+        let neckY0 = 4;
+        let neckY1 = 6;
         const placed = [];
-        let attempts = 0;
-        while (placed.length < wantedCovers && attempts++ < 24) {
-          const y = sideRows[rng.int(0, sideRows.length - 1)];
-          const horizontal = rng() < 0.5;
-          const x = horizontal ? rng.int(bayX0 + 2, bayX1 - 3) : rng.int(bayX0 + 2, bayX1 - 2);
-          const shape = horizontal ? [{ x, y }, { x: x + 1, y }] : [{ x, y }];
-          const ok = shape.every(c =>
-            c.x >= bayX0 + 2 && c.x <= bayX1 - 1 &&
-            cells[idx(c.x, c.y)] === TILE.FLOOR &&
-            placed.every(prev => !prev.some(q => q.x === c.x && q.y === c.y))
-          );
-          if (!ok) continue;
-          for (const c of shape) setCover(c.x, c.y);
-          placed.push(shape);
+
+        if (arch === 'gallery') {
+          roomW = rng() < 0.5 ? 7 : 9;
+          yStart = Math.round(LANE_CAMERA_Y - roomW / 2);
+          fillRect(bayX0, bayX1, yStart, yStart + roomW - 1, setFloor);
+          // 侧壁浅壁龛（深 1 格、宽 2 格），打破矩形轮廓
+          const alcoveTop = yStart - 1;
+          const alcoveBot = yStart + roomW;
+          if (alcoveTop >= 0 && (roomW === 9 || rng() < 0.82)) {
+            const ax = bayX0 + 1 + rng.int(0, 3);
+            fillRect(ax, ax + 1, alcoveTop, alcoveTop, setFloor);
+          }
+          if (alcoveBot <= 10 && (roomW === 9 || rng() < 0.82)) {
+            const ax = bayX0 + 2 + rng.int(0, 3);
+            fillRect(ax, ax + 1, alcoveBot, alcoveBot, setFloor);
+          }
+        } else if (arch === 'gatehouse') {
+          yStart = 0;
+          roomW = 11;
+          neckY0 = 3;
+          neckY1 = 7;
+          // 入口 2 格窄门廊，随后展开为 11 格全宽八角闸室
+          fillRect(bayX0, bayX0 + 1, 2, 8, setFloor);
+          fillRect(bayX0 + 2, bayX1, 0, 10, setFloor);
+          for (const [cx, cy] of [[bayX1, 0], [bayX1, 10]]) cells[idx(cx, cy)] = TILE.WALL;
+          // 两座 2×3 混凝土闸门墩框住大厅入口
+          for (const cy0 of [0, 8]) {
+            const shape = [];
+            for (let dx = 0; dx < 2; dx++) {
+              for (let dy = 0; dy < 3; dy++) shape.push({ x: bayX0 + 2 + dx, y: cy0 + dy });
+            }
+            for (const c of shape) setCover(c.x, c.y);
+            placed.push(shape);
+          }
+        } else if (arch === 'spillway') {
+          yStart = 3;
+          roomW = 5;
+          // 5 格窄隧洞 + 左右交替肋间凹槽（y2 / y8），形成明显的肋拱节奏
+          fillRect(bayX0, bayX1, 3, 7, setFloor);
+          for (let x = bayX0; x <= bayX1; x++) {
+            if ((x - bayX0) % 2 === 0) setFloor(x, 2);
+            else setFloor(x, 8);
+          }
+          // 少量混凝土路障（y=3 侧带，不侵入通道）
+          const ribX = bayX0 + 2 + rng.int(0, 3);
+          setCover(ribX, 3);
+          placed.push([{ x: ribX, y: 3 }]);
+        } else if (arch === 'pump') {
+          yStart = 1;
+          roomW = 9;
+          // 前半段 7 格宽，后半段展开 9 格并带设备基座与集水壁龛
+          fillRect(bayX0, bayX0 + 2, 2, 8, setFloor);
+          fillRect(bayX0 + 3, bayX1, 1, 9, setFloor);
+          fillRect(bayX0 + 1, bayX0 + 2, 1, 1, setFloor);
+          const plinth = [];
+          for (let dx = 0; dx < 2; dx++) {
+            for (let dy = 0; dy < 2; dy++) plinth.push({ x: bayX0 + 4 + dx, y: 8 + dy });
+          }
+          for (const c of plinth) setCover(c.x, c.y);
+          placed.push(plinth);
+        } else if (arch === 'service') {
+          yStart = 2;
+          roomW = 7;
+          // 入口 2 格收窄为 5 格，随后展开为 7 格并带左右交错配电龛
+          fillRect(bayX0, bayX0 + 1, 3, 7, setFloor);
+          fillRect(bayX0 + 2, bayX1, 2, 8, setFloor);
+          if (s % 2 === 0) {
+            fillRect(bayX0 + 3, bayX0 + 5, 1, 1, setFloor);
+            fillRect(bayX0 + 5, bayX1, 9, 9, setFloor);
+          } else {
+            fillRect(bayX0 + 3, bayX0 + 5, 1, 1, setFloor);
+            fillRect(bayX0 + 2, bayX0 + 4, 9, 9, setFloor);
+          }
+        } else { // lock 检修闸室：入口 9 宽、中段收窄 7 宽、出口回到 9 宽
+          yStart = 1;
+          roomW = 9;
+          neckY0 = 3;
+          neckY1 = 7;
+          fillRect(bayX0, bayX0 + 2, 1, 9, setFloor);
+          fillRect(bayX0 + 3, bayX0 + 5, 2, 8, setFloor);
+          fillRect(bayX0 + 6, bayX1, 1, 9, setFloor);
+          cells[idx(bayX0, 1)] = TILE.WALL;
+          cells[idx(bayX0, 9)] = TILE.WALL;
+          // 中段两侧阀门凹槽 + 闸门支座
+          fillRect(bayX0 + 4, bayX0 + 4, 1, 1, setFloor);
+          fillRect(bayX0 + 3, bayX0 + 3, 9, 9, setFloor);
+          for (const [cx, cy] of [[bayX0 + 1, 1], [bayX0 + 6, 9]]) {
+            setCover(cx, cy);
+            placed.push([{ x: cx, y: cy }]);
+          }
+        }
+        // 颈口通道：3 格（普通）或 5 格（闸门机房/检修闸室）
+        fillRect(neckX0, neckX1, neckY0, neckY1, setFloor);
+
+        // 随机掩体补充：只放在 y ≤ 3 或 y ≥ 8 的侧带，绝不侵入三条通道与出生点 LOS
+        if (arch === 'gallery' || arch === 'pump' || arch === 'service') {
+          const rows = arch === 'gallery'
+            ? (roomW === 9 ? [1, 2, 8, 9] : [2, 8])
+            : [1, 2, 8, 9];
+          const wanted = 1 + rng.int(0, 1);
+          let added = 0;
+          let attempts = 0;
+          while (added < wanted && attempts++ < 20) {
+            const y = rows[rng.int(0, rows.length - 1)];
+            const x = rng.int(bayX0 + 2, bayX1 - 2);
+            if (cells[idx(x, y)] !== TILE.FLOOR) continue;
+            if (placed.some(prev => prev.some(q => q.x === x && q.y === y))) continue;
+            setCover(x, y);
+            placed.push([{ x, y }]);
+            added++;
+          }
+        }
+        for (const shape of placed) {
           for (const c of shape) {
             coverPoints.push({ x: c.x, y: c.y, sectorIndex: s });
             covers.push(shape);
@@ -1463,35 +1584,73 @@
           }
         }
 
+        // 世界陈设：只落在 y ≤ 2 或 y ≥ 8 的侧带空地板格，靠通道一侧优先，不参与碰撞/刷怪/推进
+        const pool = propPool[arch];
+        const sideCells = [];
+        for (let x = bayX0 + 1; x <= bayX1 - 1; x++) {
+          for (let y = 0; y < height; y++) {
+            if (y > 2 && y < 8) continue;
+            if (cells[idx(x, y)] !== TILE.FLOOR) continue;
+            sideCells.push({ x, y, score: Math.abs((y + 0.5) - 5.5) + rng() * 1.15 + (x >= bayX0 + 2 && x <= bayX0 + 4 ? 0 : 0.45) });
+          }
+        }
+        sideCells.sort((a, b) => a.score - b.score);
+        const wantedProps = Math.min(sideCells.length, 2 + rng.int(0, 3));
+        const props = [];
+        while (props.length < wantedProps && sideCells.length) {
+          const cell = sideCells.shift();
+          const p = {
+            type: pool[props.length % pool.length],
+            sectorIndex: s,
+            x: cell.x + 0.5 + (rng() - 0.5) * 0.22,
+            y: cell.y + 0.5 + (rng() - 0.5) * 0.14,
+            scale: 0.96 + rng() * 0.3
+          };
+          props.push(p);
+          allProps.push(p);
+        }
+
         sectors.push({
-          index: s, baseX, bayX0, bayX1, neckX0, neckX1, yStart, roomW,
+          index: s, arch, archName: DAM_ARCH_INFO[arch].name,
+          baseX, bayX0, bayX1, neckX0, neckX1, neckY0, neckY1, yStart, roomW,
           vantage, lanes,
           spawnSlots: lanes.flatMap(l => l.spawns),
           fireSlots: lanes.map(l => l.firing),
           coverCells: placed.flat(),
-          palette: Math.floor(s / 4) % 4
+          props,
+          palette: DAM_ARCH_INFO[arch].palette
         });
       }
 
       // 只读墙面/掩体材质元数据（仅供渲染，不影响碰撞与玩法）
-      // 坝体地下廊道：1=混凝土防渗墙 2=钢闸门/涂装钢板 3=格栅卷帘 4=颈口钢框 5=防汛沙袋/网箱 6=设备箱/配电柜 7=混凝土路障
+      // 坝体地下廊道：1=混凝土防渗墙 2=钢闸门/涂装钢板 3=格栅卷帘 4=钢闸框 5=防汛沙袋/网箱 6=设备箱/配电柜 7=混凝土闸墩/路障
       const materials = new Uint8Array(width * height);
       for (let x = 0; x < width; x++) {
         const s = clamp(Math.floor((x - 2) / 10), 0, sectorCount - 1);
         const sec = sectors[s];
+        const arch = sec.arch;
         for (let y = 0; y < height; y++) {
           const id = idx(x, y);
-          if (cells[id] === TILE.WALL) {
-            const inNeck = x >= sec.neckX0 && x <= sec.neckX1 && (y < 4 || y > 6);
+          const cell = cells[id];
+          if (cell === TILE.WALL) {
+            const inNeck = x >= sec.neckX0 && x <= sec.neckX1 && (y < sec.neckY0 || y > sec.neckY1);
             const inBaySide = x >= sec.bayX0 && x <= sec.bayX1 && (y < sec.yStart || y >= sec.yStart + sec.roomW);
             const seg = inBaySide ? ((x - sec.bayX0) >> 1) : (x >> 1);
             const h = hashSeed((seed ^ Math.imul(s + 1, 2654435761) ^ Math.imul(seg + 3, 2246822519) ^ Math.imul(y + 5, 3266489917)) >>> 0);
             if (inNeck) materials[id] = 4;
-            else if (inBaySide) materials[id] = (h % 10 < 5) ? 1 : ((h % 10 < 8) ? 2 : 3);
-            else materials[id] = (h % 3 === 0) ? 2 : 1;
-          } else if (cells[id] === TILE.COVER) {
+            else if (arch === 'lock' && x >= sec.bayX0 + 3 && x <= sec.bayX0 + 5 && (y === 1 || y === 9)) materials[id] = 4;
+            else if (inBaySide) {
+              if (arch === 'spillway') materials[id] = (h % 4 === 0) ? 2 : 1;
+              else if (arch === 'service') materials[id] = (h % 10 < 4) ? 1 : ((h % 10 < 8) ? 2 : 3);
+              else if (arch === 'gatehouse') materials[id] = (h % 10 < 6) ? 1 : 2;
+              else materials[id] = (h % 10 < 5) ? 1 : ((h % 10 < 8) ? 2 : 3);
+            } else materials[id] = (h % 3 === 0) ? 2 : 1;
+          } else if (cell === TILE.COVER) {
             const h = hashSeed((seed ^ 0x51ed270b ^ Math.imul(s + 7, 2246822519) ^ Math.imul((x >> 1) + 11, 3266489917) ^ Math.imul((y >> 1) + 13, 668265263)) >>> 0);
-            materials[id] = h % 3 === 0 ? 6 : (h % 3 === 1 ? 7 : 5);
+            if (arch === 'gatehouse' || arch === 'lock') materials[id] = 7;
+            else if (arch === 'pump') materials[id] = (h % 3 === 0) ? 6 : 2;
+            else if (arch === 'spillway') materials[id] = 1;
+            else materials[id] = h % 3 === 0 ? 6 : (h % 3 === 1 ? 7 : 5);
           }
         }
       }
@@ -1510,10 +1669,11 @@
         covers: covers.length,
         coverCells: coverPoints.length,
         spawnPoints: spawnPoints.length,
+        props: allProps.length,
         width,
         height
       };
-      return new GameMap(seed >>> 0, width, height, cells, sectors, covers, coverPoints, spawnPoints, start, stats, materials);
+      return new GameMap(seed >>> 0, width, height, cells, sectors, covers, coverPoints, spawnPoints, start, stats, materials, allProps);
     }
   };
 
@@ -1539,6 +1699,7 @@
       this.sectorIndex = 0;
       this.advanceKills = 0;
       this.advanceNeed = CONFIG.ADVANCE_EVERY;
+      this.advanceHold = 0;
       this.transition = null;
       this.remaining = CONFIG.DURATION;
       this.elapsed = 0;
@@ -1871,6 +2032,7 @@
     // ---------- 自动推进 ----------
     _beginAdvance() {
       if (this.result || this.transition) return;
+      this.advanceHold = 0;
       const nextIndex = this.sectorIndex + 1;
       const nextSector = this.map.sectors[nextIndex];
       if (!nextSector) {
@@ -1907,6 +2069,7 @@
         p.angle = 0;
         this.sectorIndex = tr.toSector;
         this.advanceKills = Math.max(0, this.advanceKills - this.advanceNeed);
+        this.advanceHold = 0;
         this.transition = null;
         this.spawnTimer = CONFIG.POST_ADVANCE_DELAY;
         this.emit('advanceEnd', { sectorIndex: this.sectorIndex, advanceKills: this.advanceKills });
@@ -1956,7 +2119,13 @@
       if (this.result || this.transition) return;
 
       if (this.advanceKills >= this.advanceNeed && this.enemies.length === 0) {
+        // 清场后先停顿：让最后一次举枪/开镜/开火/收枪完整播放，再自动前进
+        this.advanceHold += dt;
+        if (this.advanceHold < CONFIG.ADVANCE_HOLD) return;
+        this.advanceHold = 0;
         this._beginAdvance();
+      } else if (this.advanceHold !== 0) {
+        this.advanceHold = 0;
       }
     }
 
@@ -2167,15 +2336,23 @@
           transitioning: !!this.transition,
           transitionT: this.transition ? round(this.transition.t, 3) : 0,
           fromSector: this.transition ? this.transition.fromSector : this.sectorIndex,
-          toSector: this.transition ? this.transition.toSector : null
+          toSector: this.transition ? this.transition.toSector : null,
+          holdT: round(this.advanceHold, 3),
+          hold: CONFIG.ADVANCE_HOLD,
+          waitingAdvance: !this.transition && this.advanceKills >= this.advanceNeed && this.enemies.length === 0
         },
         currentSector: sector ? {
           index: sector.index,
+          arch: sector.arch,
+          archName: sector.archName,
           baseX: sector.baseX,
           roomW: sector.roomW,
           palette: sector.palette,
+          neckY0: sector.neckY0,
+          neckY1: sector.neckY1,
           fireSlots: sector.fireSlots.map(f => ({ x: round(f.x, 3), y: round(f.y, 3) })),
-          coverCells: sector.coverCells.map(c => ({ x: c.x, y: c.y }))
+          coverCells: sector.coverCells.map(c => ({ x: c.x, y: c.y })),
+          propCount: sector.props.length
         } : null,
         combo: this.combo,
         maxCombo: this.maxCombo,
@@ -2311,22 +2488,23 @@
   const DAM_LAMP = Object.freeze([206, 218, 212]);
   const DAM_ACCENT = Object.freeze([196, 168, 92]);
   const DAM_HAZARD = Object.freeze([186, 158, 78]);
+  // 四套材质变体色相不同（中性灰 / 钢蓝灰 / 湿绿灰 / 潮锈灰），但保持相同亮度（luma）与同一 fog/lamp
   const THEMES = Object.freeze([
     Object.freeze({
       id: 'gallery', name: '主廊道', fog: DAM_FOG, lamp: DAM_LAMP, accent: DAM_ACCENT, hazard: DAM_HAZARD,
-      concrete: [104, 110, 106], metal: [74, 84, 82], shutter: [86, 92, 88], floor: [76, 81, 79], ceil: [32, 38, 38], warm: false
+      concrete: [106, 108, 103], metal: [76, 82, 80], shutter: [88, 90, 86], floor: [78, 80, 77], ceil: [33, 37, 36], warm: false
     }),
     Object.freeze({
       id: 'gatehouse', name: '闸门机房', fog: DAM_FOG, lamp: DAM_LAMP, accent: DAM_ACCENT, hazard: DAM_HAZARD,
-      concrete: [102, 108, 106], metal: [78, 86, 84], shutter: [84, 90, 88], floor: [74, 80, 79], ceil: [31, 37, 38], warm: false
+      concrete: [94, 105, 118], metal: [66, 82, 98], shutter: [78, 90, 104], floor: [68, 80, 94], ceil: [28, 36, 44], warm: false
     }),
     Object.freeze({
       id: 'spillway', name: '泄洪隧洞', fog: DAM_FOG, lamp: DAM_LAMP, accent: DAM_ACCENT, hazard: DAM_HAZARD,
-      concrete: [98, 106, 105], metal: [70, 80, 81], shutter: [80, 88, 87], floor: [71, 79, 78], ceil: [29, 36, 37], warm: false
+      concrete: [90, 112, 104], metal: [64, 84, 78], shutter: [74, 94, 88], floor: [64, 82, 76], ceil: [26, 38, 34], warm: false
     }),
     Object.freeze({
       id: 'pump', name: '泵房集水区', fog: DAM_FOG, lamp: DAM_LAMP, accent: DAM_ACCENT, hazard: DAM_HAZARD,
-      concrete: [101, 107, 103], metal: [73, 83, 80], shutter: [82, 90, 86], floor: [72, 79, 76], ceil: [31, 37, 37], warm: false
+      concrete: [114, 105, 90], metal: [86, 80, 68], shutter: [98, 90, 76], floor: [86, 79, 66], ceil: [38, 35, 30], warm: false
     })
   ]);
 
@@ -2893,6 +3071,7 @@
       this.colors = COLORS;
       this.time = 0;
       this.effects = [];
+      this.corpses = [];
       this.toasts = [];
       this.pressedKeys = new Map();
       this.muzzleT = 0;
@@ -3018,6 +3197,11 @@
         weaponMuzzle: { x: +pose.muzzle.x.toFixed(2), y: +pose.muzzle.y.toFixed(2) },
         weaponDeltaDeg: 0,
         effects: this.effects.length,
+        corpses: this.corpses.map(c => ({
+          state: c.fade >= 0 ? 'fading' : (c.t < c.fallDur ? 'falling' : 'rest'),
+          alpha: +(c.fade >= 0 ? Math.max(0, 1 - c.fade / c.fadeDur) : 1).toFixed(3),
+          x: +c.x.toFixed(2), y: +c.y.toFixed(2), type: c.type
+        })),
         lastBakeMs: +this._lastBakeMs.toFixed(2)
       };
     }
@@ -3044,6 +3228,7 @@
       this._sceneCacheValid = false;
       this._sceneKey = '';
       this.effects.length = 0;
+      this.corpses.length = 0;
       this.toasts.length = 0;
       this.pressedKeys.clear();
     }
@@ -3225,6 +3410,14 @@
         t.age += dt;
         if (t.age >= t.ttl) this.toasts.splice(i, 1);
       }
+      for (let i = this.corpses.length - 1; i >= 0; i--) {
+        const c = this.corpses[i];
+        c.t += dt;
+        if (c.fade >= 0) {
+          c.fade += dt;
+          if (c.fade >= c.fadeDur) this.corpses.splice(i, 1);
+        }
+      }
     }
 
     _pushEffect(effect) {
@@ -3322,7 +3515,10 @@
           this.shake = Math.max(this.shake, data.hpLoss > 0 ? 9 : 4);
           break;
         case 'advanceStart':
+          // 正常情况下 0.8 秒停顿已让最后一次瞄准/开火/收枪自然结束；若仍有未开火的瞄准则先补开火再清场
+          if (this.aim && !this.aim.fired) this._fireAimShot();
           this._clearAim(session, true);
+          this.corpses.length = 0;
           this._toast('区域清空 · 自动前进', '正在前往下一区域…', this.colors.amber, 'advanceStart', 1.9);
           break;
         case 'advanceEnd':
@@ -3371,10 +3567,7 @@
       if (pr.visible) {
         const size = clamp(info.h * 0.22, 16, 72);
         this._spawnBurst(info.chestX, info.chestY, size, color, data.cause);
-        this._pushEffect({
-          kind: 'fall', x: info.chestX, y: info.floorY, h: info.h, w: info.w,
-          dir: data.x >= info.playerX ? 1 : -1, t: 0, ttl: 0.52
-        });
+        this._addCorpse(data, info);
         this._pushEffect({
           kind: 'float', x: info.chestX, y: clamp(info.topY - 30, 130, 560), t: 0, ttl: 0.85,
           text: '+' + data.gained,
@@ -3385,6 +3578,20 @@
         this._pushEffect({ kind: 'edgeHit', side: pr.side, t: 0, ttl: 0.5, color });
       }
       if (data.cause === 'typing') this.hitT = Math.max(this.hitT, 0.2);
+    }
+
+    // 尸体：倒地后保持不动，直到下一次击杀时所有旧尸体才开始缓慢淡出
+    _addCorpse(data, info) {
+      for (const c of this.corpses) {
+        if (c.fade < 0) c.fade = 0;
+      }
+      this.corpses.push({
+        x: data.x, y: data.y, type: data.type,
+        dir: data.x >= info.playerX ? 1 : -1,
+        t: 0, fallDur: 0.4, fade: -1, fadeDur: 1.6,
+        tint: data.cause === 'flame' ? 'flame' : (data.cause === 'shock' ? 'shock' : 'shot')
+      });
+      if (this.corpses.length > 8) this.corpses.splice(0, this.corpses.length - 8);
     }
 
     _spawnBurst(x, y, size, color, cause) {
@@ -3659,6 +3866,55 @@
                 g = (g * (1 - paint) + hazard[1] * paint) | 0;
                 b = (b * (1 - paint) + hazard[2] * paint) | 0;
               }
+              // 舱室原型专属地面标识（低饱和、仅压暗/微调，保持恒定亮度）
+              const arch = sector.arch || 'gallery';
+              if (arch === 'gatehouse') {
+                if (Math.abs(wy - 2.45) < 0.06 || Math.abs(wy - 8.55) < 0.06) {
+                  r = (r * 0.8 + 16) | 0;
+                  g = (g * 0.82 + 18) | 0;
+                  b = (b * 0.84 + 20) | 0;
+                }
+              } else if (arch === 'spillway') {
+                if (Math.abs(wy - 5.5) < 0.11) {
+                  const flow = 0.82 + 0.18 * Math.sin(wx * 6.3);
+                  r = (r * 0.72 * flow + 6) | 0;
+                  g = (g * 0.82 * flow + 10) | 0;
+                  b = (b * 0.86 * flow + 12) | 0;
+                }
+              } else if (arch === 'pump') {
+                const inPadA = wx >= sector.baseX + 3.6 && wx <= sector.baseX + 5.6 && wy >= 1.4 && wy <= 3.0;
+                const inPadB = wx >= sector.baseX + 3.6 && wx <= sector.baseX + 6.6 && wy >= 7.6 && wy <= 9.9;
+                if (inPadA || inPadB) {
+                  const x0 = inPadA ? sector.baseX + 3.6 : sector.baseX + 3.6;
+                  const x1 = inPadA ? sector.baseX + 5.6 : sector.baseX + 6.6;
+                  const y0 = inPadA ? 1.4 : 7.6;
+                  const y1 = inPadA ? 3.0 : 9.9;
+                  const edge = Math.min(Math.abs(wx - x0), Math.abs(wx - x1), Math.abs(wy - y0), Math.abs(wy - y1));
+                  if (edge < 0.07) {
+                    r = (r * 0.76 + 14) | 0;
+                    g = (g * 0.78 + 15) | 0;
+                    b = (b * 0.8 + 16) | 0;
+                  } else if (edge < 0.16) {
+                    r = (r * 0.93) | 0;
+                    g = (g * 0.93) | 0;
+                    b = (b * 0.93) | 0;
+                  }
+                }
+              } else if (arch === 'service') {
+                if (Math.abs(wy - 2.55) < 0.055 || Math.abs(wy - 8.45) < 0.055) {
+                  r = (r * 0.78 + 12) | 0;
+                  g = (g * 0.8 + 14) | 0;
+                  b = (b * 0.82 + 15) | 0;
+                }
+              } else if (arch === 'lock') {
+                if (Math.abs(wy - 3.25) < 0.05 || Math.abs(wy - 7.75) < 0.05) {
+                  if ((Math.floor(wx * 2.2) & 1) === 0) {
+                    r = (r * 0.82 + 12) | 0;
+                    g = (g * 0.82 + 11) | 0;
+                    b = (b * 0.82 + 8) | 0;
+                  }
+                }
+              }
             }
             if (wx >= neckX0 && wx <= neckX1) {
               r = (r * 0.7 + 14) | 0;
@@ -3822,9 +4078,27 @@
         const pr = this.project(z.x, z.y, session);
         if (pr.visible) bills.push({ kind: 'zone', depth: pr.perp, pr, z });
       }
+      for (const c of this.corpses) {
+        const pr = this.project(c.x, c.y, session);
+        if (pr.visible) bills.push({ kind: 'corpse', depth: pr.perp, pr, c });
+      }
+      const propSecIdx = session.sectorIndex;
+      const mapProps = session.map.props;
+      if (mapProps) {
+        for (let i = 0; i < mapProps.length; i++) {
+          const p = mapProps[i];
+          if (p.sectorIndex < propSecIdx || p.sectorIndex > propSecIdx + 1) continue;
+          const pr = this.project(p.x, p.y, session);
+          if (!pr.visible || pr.perp > 14) continue;
+          const sec = session.map.sectors[p.sectorIndex];
+          bills.push({ kind: 'prop', depth: pr.perp, pr, p, themeIdx: sec ? (sec.palette | 0) : 0 });
+        }
+      }
       bills.sort((a, b) => b.depth - a.depth);
       for (const b of bills) {
         if (b.kind === 'zone') this._drawZone(b);
+        else if (b.kind === 'corpse') this._drawCorpse(b);
+        else if (b.kind === 'prop') this._drawProp(b);
         else this._drawEnemyBody(b);
       }
       for (const b of bills) {
@@ -3987,6 +4261,312 @@
         muzzleX: cx + muzzle.x * h,
         muzzleY: baseY + muzzle.y * h
       };
+    }
+
+    // 世界陈设：可辨识的坝体地下设备与物资（非碰撞，仅作视觉地标与纵深参考）
+    _drawProp(b) {
+      const ctx = this.ctx;
+      const p = b.p;
+      const pr = b.pr;
+      const perp = Math.max(pr.perp, 1.0);
+      const unit = VIEW_H / perp;
+      const s = unit * (p.scale || 1) * 0.78;
+      const baseY = pr.horizon + 0.5 * unit;
+      const fogK = clamp(1 - Math.exp(-perp * 0.085), 0, 0.85);
+      const alpha = clamp(1 - fogK * 0.82, 0.14, 1);
+      const T = THEMES[b.themeIdx || 0];
+      const hazard = 'rgb(' + T.hazard[0] + ',' + T.hazard[1] + ',' + T.hazard[2] + ')';
+      const lampCol = 'rgb(' + T.lamp[0] + ',' + T.lamp[1] + ',' + T.lamp[2] + ')';
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(pr.sx, baseY);
+      // 地面阴影
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, s * 0.48, s * 0.09, 0, 0, TAU);
+      ctx.fill();
+      ctx.scale(s, s);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      const steel = ctx.createLinearGradient(-0.4, -1, 0.4, 0);
+      steel.addColorStop(0, '#3a433e');
+      steel.addColorStop(0.5, '#252d29');
+      steel.addColorStop(1, '#141917');
+      const steelDark = '#1d2420';
+      const concrete = '#4a5148';
+      const type = p.type;
+      if (type === 'lamp') {
+        // 防爆灯柱
+        ctx.fillStyle = steelDark;
+        ctx.fillRect(-0.2, -0.1, 0.4, 0.1);
+        ctx.fillStyle = steel;
+        ctx.fillRect(-0.055, -1.0, 0.11, 0.92);
+        ctx.fillStyle = '#232b26';
+        roundRectPath(ctx, -0.2, -1.12, 0.4, 0.16, 0.05);
+        ctx.fill();
+        ctx.fillStyle = lampCol;
+        roundRectPath(ctx, -0.15, -1.08, 0.3, 0.08, 0.03);
+        ctx.fill();
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const lg = ctx.createRadialGradient(0, -1.04, 0.02, 0, -1.04, 0.8);
+        lg.addColorStop(0, 'rgba(' + T.lamp[0] + ',' + T.lamp[1] + ',' + T.lamp[2] + ',0.42)');
+        lg.addColorStop(1, 'rgba(' + T.lamp[0] + ',' + T.lamp[1] + ',' + T.lamp[2] + ',0)');
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(0, -1.04, 0.8, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      } else if (type === 'valve') {
+        // 立式管道与阀门手轮
+        ctx.fillStyle = concrete;
+        roundRectPath(ctx, -0.26, -0.12, 0.52, 0.12, 0.03);
+        ctx.fill();
+        ctx.fillStyle = steel;
+        ctx.fillRect(-0.11, -0.92, 0.22, 0.82);
+        ctx.fillStyle = '#2f3833';
+        ctx.fillRect(-0.17, -0.78, 0.34, 0.07);
+        ctx.fillRect(-0.17, -0.42, 0.34, 0.07);
+        ctx.strokeStyle = '#8f9a92';
+        ctx.lineWidth = 0.045;
+        ctx.beginPath();
+        ctx.arc(0, -0.58, 0.19, 0, TAU);
+        ctx.moveTo(-0.19, -0.58); ctx.lineTo(0.19, -0.58);
+        ctx.moveTo(0, -0.77); ctx.lineTo(0, -0.39);
+        ctx.stroke();
+        ctx.fillStyle = steelDark;
+        ctx.beginPath();
+        ctx.arc(0, -0.58, 0.05, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = hazard;
+        ctx.fillRect(-0.3, -0.98, 0.6, 0.04);
+      } else if (type === 'gateWinch') {
+        // 闸门启闭机与手轮
+        ctx.fillStyle = concrete;
+        ctx.fillRect(-0.42, -0.42, 0.84, 0.42);
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(-0.42, -0.14, 0.84, 0.04);
+        ctx.fillStyle = hazard;
+        ctx.fillRect(-0.42, -0.47, 0.84, 0.06);
+        ctx.fillStyle = steel;
+        roundRectPath(ctx, -0.3, -0.8, 0.6, 0.35, 0.06);
+        ctx.fill();
+        ctx.fillStyle = '#39433d';
+        ctx.fillRect(-0.22, -0.71, 0.44, 0.08);
+        ctx.strokeStyle = '#95a099';
+        ctx.lineWidth = 0.05;
+        ctx.beginPath();
+        ctx.arc(0.24, -0.94, 0.22, 0, TAU);
+        ctx.moveTo(0.02, -0.94); ctx.lineTo(0.46, -0.94);
+        ctx.moveTo(0.24, -1.16); ctx.lineTo(0.24, -0.72);
+        ctx.stroke();
+        ctx.fillStyle = steelDark;
+        ctx.fillRect(0.2, -0.98, 0.08, 0.52);
+      } else if (type === 'sandbags') {
+        // 防汛沙袋堆
+        const bags = [
+          [-0.3, -0.17, 0.34, 0.17], [0.05, -0.17, 0.34, 0.17],
+          [-0.13, -0.37, 0.34, 0.17], [0.21, -0.37, 0.3, 0.16],
+          [0.02, -0.56, 0.3, 0.16]
+        ];
+        for (const [bx, by, bw, bh] of bags) {
+          ctx.fillStyle = '#5d5f4a';
+          roundRectPath(ctx, bx, by, bw, bh, 0.08);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(20,22,16,0.55)';
+          ctx.lineWidth = 0.025;
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(210,206,180,0.16)';
+          ctx.lineWidth = 0.02;
+          ctx.beginPath();
+          ctx.moveTo(bx + 0.05, by + 0.04);
+          ctx.lineTo(bx + bw - 0.05, by + 0.04);
+          ctx.stroke();
+        }
+        ctx.fillStyle = hazard;
+        ctx.fillRect(-0.32, -0.04, 0.5, 0.04);
+      } else if (type === 'panel') {
+        // 配电箱
+        ctx.fillStyle = steelDark;
+        ctx.fillRect(-0.34, -0.92, 0.68, 0.92);
+        ctx.fillStyle = '#3a443e';
+        ctx.fillRect(-0.3, -0.88, 0.6, 0.84);
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.lineWidth = 0.025;
+        ctx.strokeRect(-0.3, -0.88, 0.6, 0.84);
+        ctx.beginPath();
+        ctx.moveTo(0, -0.88); ctx.lineTo(0, -0.04);
+        ctx.stroke();
+        ctx.fillStyle = hazard;
+        ctx.fillRect(-0.25, -0.8, 0.2, 0.09);
+        ctx.fillStyle = '#d8796b';
+        ctx.beginPath();
+        ctx.arc(0.17, -0.74, 0.035, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#7fc8a8';
+        ctx.beginPath();
+        ctx.arc(0.17, -0.63, 0.03, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = steelDark;
+        ctx.fillRect(-0.14, -1.03, 0.07, 0.15);
+        ctx.fillRect(0.05, -1.03, 0.07, 0.15);
+      } else if (type === 'pipeStack') {
+        // 横卧管材堆
+        const pipes = [[-0.28, -0.26], [0.28, -0.26], [0, -0.66]];
+        for (const [px, py] of pipes) {
+          ctx.fillStyle = steel;
+          ctx.beginPath();
+          ctx.arc(px, py, 0.26, 0, TAU);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+          ctx.lineWidth = 0.03;
+          ctx.stroke();
+          ctx.fillStyle = '#0d1210';
+          ctx.beginPath();
+          ctx.arc(px, py, 0.16, 0, TAU);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(180,190,180,0.25)';
+          ctx.lineWidth = 0.02;
+          ctx.beginPath();
+          ctx.arc(px, py, 0.21, 0, TAU);
+          ctx.stroke();
+        }
+        ctx.fillStyle = hazard;
+        ctx.fillRect(-0.5, -0.04, 0.34, 0.05);
+      } else {
+        // 电缆盘
+        ctx.fillStyle = '#2b332d';
+        ctx.beginPath();
+        ctx.ellipse(-0.1, -0.58, 0.34, 0.44, 0, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = steel;
+        ctx.beginPath();
+        ctx.ellipse(-0.1, -0.58, 0.24, 0.32, 0, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = '#1c211d';
+        ctx.lineWidth = 0.05;
+        ctx.beginPath();
+        ctx.ellipse(-0.1, -0.58, 0.14, 0.19, 0, 0, TAU);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(198,176,120,0.5)';
+        ctx.lineWidth = 0.025;
+        for (let k = 0; k < 3; k++) {
+          ctx.beginPath();
+          ctx.ellipse(-0.1, -0.58, 0.18 + k * 0.02, 0.24 + k * 0.025, 0, 0, TAU);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#3d463f';
+        ctx.fillRect(-0.42, -0.09, 0.7, 0.09);
+      }
+      ctx.restore();
+    }
+
+    // 倒地尸体：用世界坐标每帧重投影，倒地后保持，下次击杀后随 fade 缓慢淡出
+    _drawCorpse(b) {
+      const ctx = this.ctx;
+      const c = b.c;
+      const pr = b.pr;
+      const perp = Math.max(pr.perp, 1.2);
+      const unit = VIEW_H / perp;
+      const hf = c.type === 'swift' ? 1.06 : (c.type === 'bulwark' ? 1.24 : 1.14);
+      const h = unit * hf;
+      const w = h * (c.type === 'swift' ? 0.38 : (c.type === 'bulwark' ? 0.54 : 0.44));
+      const floorY = pr.horizon + 0.5 * unit;
+      const fallK = clamp(c.t / c.fallDur, 0, 1);
+      const tilt = (1 - Math.pow(1 - fallK, 2)) * 1.46 * c.dir;
+      const fadeK = c.fade >= 0 ? clamp(c.fade / c.fadeDur, 0, 1) : 0;
+      const alpha = (c.fade >= 0 ? 1 - fadeK : 1) * 0.86;
+      if (alpha <= 0.01) return;
+      // 地面阴影
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.5;
+      ctx.fillStyle = '#000';
+      ctx.beginPath();
+      ctx.ellipse(pr.sx + c.dir * h * 0.3, floorY, w * 0.95, Math.max(3, unit * 0.028), 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      // 倒地人形（本地单位与站立敌人一致，绕脚底旋转躺倒并贴近地面）
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(pr.sx, floorY - unit * 0.045);
+      ctx.rotate(tilt);
+      ctx.scale(h * 0.94, h * 0.94);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      const armor = c.type === 'bulwark' ? '#394136' : (c.type === 'swift' ? '#2e3833' : '#323a34');
+      // 双腿
+      ctx.strokeStyle = '#1a201c';
+      ctx.lineWidth = 0.08;
+      ctx.beginPath();
+      ctx.moveTo(-0.07, -0.02);
+      ctx.lineTo(-0.075, -0.42);
+      ctx.moveTo(0.07, -0.02);
+      ctx.lineTo(0.08, -0.42);
+      ctx.stroke();
+      ctx.fillStyle = '#141915';
+      ctx.beginPath();
+      ctx.ellipse(-0.075, -0.01, 0.05, 0.028, 0, 0, TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(0.08, -0.01, 0.05, 0.028, 0, 0, TAU);
+      ctx.fill();
+      // 躯干护甲
+      ctx.fillStyle = armor;
+      roundRectPath(ctx, -0.16, -0.78, 0.32, 0.4, 0.065);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 0.02;
+      ctx.stroke();
+      // 胸甲识别条与弹匣袋
+      ctx.fillStyle = 'rgba(214,222,200,0.22)';
+      ctx.fillRect(-0.105, -0.68, 0.21, 0.05);
+      ctx.fillStyle = 'rgba(12,16,13,0.6)';
+      for (let k = -1; k <= 1; k++) ctx.fillRect(k * 0.075 - 0.022, -0.57, 0.044, 0.085);
+      // 手臂
+      ctx.strokeStyle = '#1a201c';
+      ctx.lineWidth = 0.07;
+      ctx.beginPath();
+      ctx.moveTo(-0.15, -0.72);
+      ctx.lineTo(-0.3, -0.55);
+      ctx.moveTo(0.15, -0.72);
+      ctx.lineTo(0.27, -0.52);
+      ctx.stroke();
+      // 头盔
+      ctx.fillStyle = '#242b25';
+      ctx.beginPath();
+      ctx.arc(0, -0.9, 0.13, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.lineWidth = 0.016;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(196,210,198,0.24)';
+      ctx.beginPath();
+      ctx.arc(-0.03, -0.93, 0.065, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(8,12,10,0.8)';
+      roundRectPath(ctx, -0.085, -0.93, 0.17, 0.05, 0.02);
+      ctx.fill();
+      // 掉落的卡宾枪
+      ctx.strokeStyle = '#1d2421';
+      ctx.lineWidth = 0.05;
+      ctx.beginPath();
+      ctx.moveTo(0.28, -0.04);
+      ctx.lineTo(0.66, -0.18);
+      ctx.stroke();
+      ctx.fillStyle = '#343c37';
+      ctx.fillRect(0.31, -0.11, 0.13, 0.11);
+      ctx.fillStyle = '#202724';
+      ctx.fillRect(0.28, -0.04, 0.07, 0.09);
+      // 灼烧余烬
+      if (c.tint === 'flame' && c.t < 1.4) {
+        ctx.fillStyle = 'rgba(255,150,70,' + (0.7 * (1 - c.t / 1.4)).toFixed(3) + ')';
+        for (let k = 0; k < 3; k++) {
+          ctx.beginPath();
+          ctx.arc(-0.06 + k * 0.07, -0.66 + Math.sin(this.time * 9 + k + c.x) * 0.04, 0.02, 0, TAU);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
     }
 
     // 原创持枪人形训练人偶：头、躯干、双腿、双臂与步枪全部用 Canvas 几何路径绘制
@@ -5508,21 +6088,6 @@
           ctx.beginPath();
           ctx.arc(e.x, e.y - k * 18, r, 0, TAU);
           ctx.fill();
-          ctx.restore();
-        } else if (e.kind === 'fall') {
-          const tilt = (1 - Math.pow(1 - k, 2)) * 1.18 * e.dir;
-          ctx.save();
-          ctx.globalAlpha = (1 - k) * 0.62;
-          ctx.translate(e.x, e.y);
-          ctx.rotate(tilt);
-          ctx.fillStyle = '#171d1a';
-          ctx.fillRect(-e.w * 0.34, -e.h * 0.78, e.w * 0.68, e.h * 0.5);
-          ctx.beginPath();
-          ctx.arc(0, -e.h * 0.88, e.w * 0.24, 0, TAU);
-          ctx.fill();
-          ctx.fillStyle = '#0d1110';
-          ctx.fillRect(-e.w * 0.28, -e.h * 0.3, e.w * 0.22, e.h * 0.3);
-          ctx.fillRect(e.w * 0.06, -e.h * 0.3, e.w * 0.22, e.h * 0.3);
           ctx.restore();
         } else if (e.kind === 'ring') {
           ctx.save();

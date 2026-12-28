@@ -612,7 +612,7 @@
     <div class="hero">
       <p class="kicker">TYPE · AIM · SURVIVE</p>
       <h1 id="gameTitle">打字<span>三角洲</span></h1>
-      <p class="lead">固定视角字母射击靶场：用字母清掉持枪逼近的人形敌人。五分钟、同时最多三个目标、每 15 次击败领取一件道具；每击败 5 个敌人并清空场上余敌，角色自动前往下一区域，按中敌人头顶字母即可开火。</p>
+      <p class="lead">原创「坝体地下廊道」字母射击：按中敌人头顶字母，主角立即举枪开镜并转向目标开火。五分钟、同时最多三个目标、每 15 次击败领取一件道具；每击败 5 个敌人并清空场上余敌，自动前往下一段地下廊道。</p>
     </div>
     <div class="menu-grid">
       <section class="box setup" data-speed-panel>
@@ -645,7 +645,7 @@
           </li>
           <li>
             <div class="keys"><kbd>A</kbd>–<kbd>Z</kbd></div>
-            <div><b>字母射击</b><span>按下敌人头顶字母立即消灭；按错不扣分</span></div>
+            <div><b>字母射击</b><span>按下敌人头顶字母立即举枪开镜、转向消灭；按错不扣分</span></div>
           </li>
           <li>
             <div class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></div>
@@ -754,6 +754,9 @@
   const TAU = Math.PI * 2;
   const VIEW_W = 1280;
   const VIEW_H = 720;
+  // 举枪开镜时红点瞄具锁定的屏幕锚点（与准星同点）
+  const RETICLE_X = VIEW_W / 2;
+  const RETICLE_Y = VIEW_H / 2;
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
   const mod = (v, n) => ((v % n) + n) % n;
   const angleDiff = (a, b) => mod(a - b + Math.PI, TAU) - Math.PI;
@@ -1466,12 +1469,12 @@
           spawnSlots: lanes.flatMap(l => l.spawns),
           fireSlots: lanes.map(l => l.firing),
           coverCells: placed.flat(),
-          palette: hashSeed((seed ^ (s * 2654435761)) >>> 0) % 4
+          palette: Math.floor(s / 4) % 4
         });
       }
 
       // 只读墙面/掩体材质元数据（仅供渲染，不影响碰撞与玩法）
-      // 1=混凝土 2=涂装钢板 3=瓦楞卷帘 4=颈口钢构 5=防爆网箱/沙袋 6=弹药箱 7=混凝土路障
+      // 坝体地下廊道：1=混凝土防渗墙 2=钢闸门/涂装钢板 3=格栅卷帘 4=颈口钢框 5=防汛沙袋/网箱 6=设备箱/配电柜 7=混凝土路障
       const materials = new Uint8Array(width * height);
       for (let x = 0; x < width; x++) {
         const s = clamp(Math.floor((x - 2) / 10), 0, sectorCount - 1);
@@ -2302,22 +2305,28 @@
   // 写实战术材质库：4 个原创区域主题 × 墙/掩体/地面/天花板程序化纹理
   // 所有纹理只在首次进入对局前生成一次，运行期只读切片与像素数组
   // ============================================================
+  // 原创「坝体地下廊道」四段变体：主廊道 / 闸门机房 / 泄洪隧洞 / 泵房集水区
+  // 四段共享同一套恒定中暗调工业照明（fog/lamp/基色亮度完全一致），避免推进换区时灯光忽明忽暗
+  const DAM_FOG = Object.freeze([8, 13, 13]);
+  const DAM_LAMP = Object.freeze([206, 218, 212]);
+  const DAM_ACCENT = Object.freeze([196, 168, 92]);
+  const DAM_HAZARD = Object.freeze([186, 158, 78]);
   const THEMES = Object.freeze([
     Object.freeze({
-      id: 'hangar', name: '机库通道', fog: [10, 16, 20], lamp: [224, 214, 190], accent: [212, 178, 110], hazard: [196, 160, 84],
-      concrete: [104, 110, 108], metal: [68, 84, 90], shutter: [84, 92, 90], floor: [76, 80, 79], ceil: [28, 36, 40], warm: false
+      id: 'gallery', name: '主廊道', fog: DAM_FOG, lamp: DAM_LAMP, accent: DAM_ACCENT, hazard: DAM_HAZARD,
+      concrete: [104, 110, 106], metal: [74, 84, 82], shutter: [86, 92, 88], floor: [76, 81, 79], ceil: [32, 38, 38], warm: false
     }),
     Object.freeze({
-      id: 'depot', name: '仓储区', fog: [19, 16, 12], lamp: [236, 198, 136], accent: [214, 164, 86], hazard: [208, 148, 58],
-      concrete: [118, 110, 94], metal: [84, 84, 76], shutter: [112, 98, 74], floor: [88, 80, 67], ceil: [40, 35, 29], warm: true
+      id: 'gatehouse', name: '闸门机房', fog: DAM_FOG, lamp: DAM_LAMP, accent: DAM_ACCENT, hazard: DAM_HAZARD,
+      concrete: [102, 108, 106], metal: [78, 86, 84], shutter: [84, 90, 88], floor: [74, 80, 79], ceil: [31, 37, 38], warm: false
     }),
     Object.freeze({
-      id: 'tunnel', name: '检修隧道', fog: [8, 14, 17], lamp: [170, 204, 206], accent: [118, 170, 176], hazard: [186, 156, 86],
-      concrete: [84, 98, 102], metal: [58, 78, 86], shutter: [70, 86, 90], floor: [58, 68, 72], ceil: [23, 31, 35], warm: false
+      id: 'spillway', name: '泄洪隧洞', fog: DAM_FOG, lamp: DAM_LAMP, accent: DAM_ACCENT, hazard: DAM_HAZARD,
+      concrete: [98, 106, 105], metal: [70, 80, 81], shutter: [80, 88, 87], floor: [71, 79, 78], ceil: [29, 36, 37], warm: false
     }),
     Object.freeze({
-      id: 'range', name: '警戒靶区', fog: [17, 12, 11], lamp: [230, 178, 138], accent: [198, 124, 94], hazard: [204, 158, 74],
-      concrete: [108, 102, 94], metal: [76, 78, 78], shutter: [96, 86, 78], floor: [80, 76, 70], ceil: [36, 32, 30], warm: true
+      id: 'pump', name: '泵房集水区', fog: DAM_FOG, lamp: DAM_LAMP, accent: DAM_ACCENT, hazard: DAM_HAZARD,
+      concrete: [101, 107, 103], metal: [73, 83, 80], shutter: [82, 90, 86], floor: [72, 79, 76], ceil: [31, 37, 37], warm: false
     })
   ]);
 
@@ -2471,7 +2480,29 @@
           g.fillRect(x, 0, w, h);
         }
         stencil(16, 104, 42, T.accent, 4);
-        if (ti === 1 || ti === 3) hazardBand(226, 18);
+        // 坝体防渗墙：渗水痕、盐析与模板拉杆孔
+        for (let k = 0; k < 4; k++) {
+          const x = rv(8, 116);
+          const sw = rv(3, 9);
+          const lg2 = g.createLinearGradient(0, 0, 0, 165);
+          lg2.addColorStop(0, 'rgba(14, 24, 22, 0.46)');
+          lg2.addColorStop(0.55, 'rgba(20, 32, 28, 0.20)');
+          lg2.addColorStop(1, 'rgba(20, 32, 28, 0)');
+          g.fillStyle = lg2;
+          g.fillRect(x, 0, sw, 165);
+          g.fillStyle = 'rgba(206, 214, 204, 0.07)';
+          g.fillRect(x + sw, 0, 1, 118);
+        }
+        for (const hy of [58, 150, 198]) {
+          for (const hx of [22, 64, 106]) {
+            circle(hx, hy, 2.6, [20, 22, 21], 0.55);
+            circle(hx - 0.6, hy - 0.6, 0.9, [225, 226, 212], 0.22);
+          }
+        }
+        // 墙根排水沟压条
+        rect(0, 242, 128, 14, [22, 28, 27], 0.62);
+        rect(0, 243, 128, 2, [186, 194, 184], 0.12);
+        if (ti === 1 || ti === 3) hazardBand(222, 16);
         grimeBottom(76, 0.68);
         scratches([20, 20, 18], 9, 0.12, 0.3);
       } else if (mat === MAT.METAL) {
@@ -2506,6 +2537,23 @@
         g.strokeStyle = 'rgba(8,9,9,0.55)';
         g.strokeRect(22, 172, 84, 42);
         stencil(20, 28, 38, T.accent, 3);
+        // 钢闸门：竖向加劲肋、启闭手轮与警示带
+        for (const rx of [34, 94]) {
+          rect(rx, 60, 6, 112, [12, 16, 16], 0.55);
+          rect(rx, 60, 2, 112, [200, 210, 204], 0.12);
+        }
+        g.strokeStyle = 'rgba(186, 164, 104, 0.62)';
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(64, 132, 19, 0, TAU);
+        g.stroke();
+        g.lineWidth = 2.4;
+        g.beginPath();
+        g.moveTo(64, 114); g.lineTo(64, 150);
+        g.moveTo(46, 132); g.lineTo(82, 132);
+        g.stroke();
+        circle(64, 132, 5, [34, 40, 38], 0.95);
+        hazardBand(226, 14);
         for (let k = 0; k < 4; k++) {
           const x = rv(24, 100), len = rv(20, 60);
           const rg = g.createLinearGradient(0, 60, 0, 60 + len);
@@ -2722,11 +2770,26 @@
         g.fillRect(0, p + 2, 256, 1);
         g.fillRect(p + 2, 0, 1, 256);
       }
-      // 排水槽/铆点细节
+      // 排水格栅（沿廊道方向的钢格栅与横向排水槽）
+      g.fillStyle = 'rgba(16, 20, 19, 0.55)';
+      g.fillRect(0, 160, 256, 16);
+      for (let x = 0; x < 256; x += 8) {
+        g.fillStyle = 'rgba(6, 9, 8, 0.66)';
+        g.fillRect(x, 162, 4, 12);
+        g.fillStyle = 'rgba(196, 204, 190, 0.08)';
+        g.fillRect(x + 4, 162, 1, 12);
+      }
       g.fillStyle = 'rgba(12,14,14,0.6)';
       for (let y = 18; y < 256; y += 42) {
         g.fillRect(118, y, 20, 2);
         g.fillRect(118, y + 4, 20, 2);
+      }
+      // 集水沟湿渍
+      for (let k = 0; k < 6; k++) {
+        g.fillStyle = 'rgba(10, 20, 20,' + rv(0.1, 0.24).toFixed(3) + ')';
+        g.beginPath();
+        g.ellipse(rv(10, 246), rv(10, 246), rv(12, 44), rv(6, 20), rv(0, 3.1), 0, TAU);
+        g.fill();
       }
       // 磨损亮暗斑与细小弹壳点
       for (let k = 0; k < 14; k++) {
@@ -2783,11 +2846,26 @@
         g.fillStyle = 'rgba(0,0,0,' + rv(0.05, 0.16).toFixed(3) + ')';
         g.fillRect(rv(0, 256), rv(0, 256), rv(2, 12), rv(1, 3));
       }
-      // 嵌入式灯板（采样时会随距离衰减；提供少量顶部细节亮点）
-      g.fillStyle = 'rgba(255,244,216,0.55)';
+      // 电缆桥架与托臂
+      g.fillStyle = 'rgba(14, 18, 18, 0.85)';
+      g.fillRect(0, 84, 256, 10);
+      for (let x = 0; x < 256; x += 12) {
+        g.fillStyle = 'rgba(6, 8, 8, 0.6)';
+        g.fillRect(x + 3, 86, 4, 6);
+      }
+      g.fillStyle = 'rgba(190, 198, 190, 0.08)';
+      g.fillRect(0, 84, 256, 1);
+      // 嵌入式防爆灯（使用恒定中暗调灯色）
+      g.fillStyle = 'rgba(' + T.lamp[0] + ',' + T.lamp[1] + ',' + T.lamp[2] + ',0.5)';
       g.fillRect(30, 148, 56, 8);
-      g.fillStyle = 'rgba(255,244,216,0.14)';
+      g.fillStyle = 'rgba(' + T.lamp[0] + ',' + T.lamp[1] + ',' + T.lamp[2] + ',0.13)';
       g.fillRect(24, 142, 68, 20);
+      // 防爆灯护笼
+      g.strokeStyle = 'rgba(8, 10, 10, 0.65)';
+      g.lineWidth = 1;
+      for (let x = 34; x < 86; x += 9) {
+        g.beginPath(); g.moveTo(x, 140); g.lineTo(x, 160); g.stroke();
+      }
       return c;
     }
   }
@@ -2834,6 +2912,12 @@
       this._sceneCacheValid = false;
       this._sceneKey = '';
       this._lastBakeMs = 0;
+      // 渲染层视角偏移（仅视觉，不改 session.player）：瞄准转向与俯仰平移
+      this.viewYaw = 0;
+      this.viewPitchPx = 0;
+      this.dynamicScene = false;
+      this.adsLevel = 0;
+      this.sightOpenLevel = 0;
       this.resize();
     }
 
@@ -2862,6 +2946,17 @@
       if (this.sceneCanvas.width !== sw || this.sceneCanvas.height !== sh) {
         this.sceneCanvas.width = sw;
         this.sceneCanvas.height = sh;
+      }
+      // 动态细节场景的低分辨率地面/天花投射缓冲（用于瞄准转向与自动前进过渡）
+      if (!this.liveCanvas) {
+        this.liveCanvas = document.createElement('canvas');
+        this.liveCtx = this.liveCanvas.getContext('2d');
+      }
+      const lw = Math.max(160, Math.ceil(sw / 2));
+      const lh = Math.max(90, Math.ceil(sh / 2));
+      if (this.liveCanvas.width !== lw || this.liveCanvas.height !== lh) {
+        this.liveCanvas.width = lw;
+        this.liveCanvas.height = lh;
       }
       const rc = Math.max(160, Math.ceil(sw / 2));
       if (rc !== this.rayCount) {
@@ -2895,16 +2990,33 @@
 
     getDiagnostics() {
       const pose = this._weaponPose();
+      const a = this.aim;
+      let stage = 'idle';
+      if (a) {
+        stage = !a.fired
+          ? (a.t < a.raiseEnd ? 'raise' : 'open')
+          : (a.t < a.holdEnd ? 'fire' : 'lower');
+      }
       return {
         quality: this.quality,
-        aim: this.aim ? {
-          kind: this.aim.kind, t: +this.aim.t.toFixed(3),
-          targetX: +this.aim.targetX.toFixed(1), targetY: +this.aim.targetY.toFixed(1),
-          deltaDeg: +(this.aim.delta * 180 / Math.PI).toFixed(2), fired: this.aim.fired
+        dynamicScene: this.dynamicScene,
+        viewYawDeg: +(this.viewYaw * 180 / Math.PI).toFixed(3),
+        viewPitchPx: +this.viewPitchPx.toFixed(2),
+        ads: +pose.ads.toFixed(3),
+        sightOpen: +pose.sightOpen.toFixed(3),
+        reticle: { x: pose.reticle.x, y: pose.reticle.y },
+        aimStage: stage,
+        aim: a ? {
+          kind: a.kind, t: +a.t.toFixed(3), stage,
+          targetX: RETICLE_X, targetY: RETICLE_Y,
+          worldX: +a.worldX.toFixed(3), worldY: +a.worldY.toFixed(3),
+          viewYawDeg: +(this.viewYaw * 180 / Math.PI).toFixed(3),
+          viewPitchPx: +this.viewPitchPx.toFixed(2),
+          deltaDeg: 0, fired: a.fired
         } : null,
         lastShot: this.lastShot,
         weaponMuzzle: { x: +pose.muzzle.x.toFixed(2), y: +pose.muzzle.y.toFixed(2) },
-        weaponDeltaDeg: +(pose.delta * 180 / Math.PI).toFixed(2),
+        weaponDeltaDeg: 0,
         effects: this.effects.length,
         lastBakeMs: +this._lastBakeMs.toFixed(2)
       };
@@ -2924,6 +3036,11 @@
       this.aim = null;
       this.lastShot = null;
       this.heroFlashT = 0;
+      this.viewYaw = 0;
+      this.viewPitchPx = 0;
+      this.dynamicScene = false;
+      this.adsLevel = 0;
+      this.sightOpenLevel = 0;
       this._sceneCacheValid = false;
       this._sceneKey = '';
       this.effects.length = 0;
@@ -2943,19 +3060,19 @@
       const H = VIEW_H;
       const horizon = H / 2;
       const ceil = sctx.createLinearGradient(0, 0, 0, horizon);
-      ceil.addColorStop(0, '#060a0c');
-      ceil.addColorStop(0.68, '#0b1114');
-      ceil.addColorStop(1, '#141d21');
+      ceil.addColorStop(0, '#070b0c');
+      ceil.addColorStop(0.68, '#0c1212');
+      ceil.addColorStop(1, '#151c1c');
       const floor = sctx.createLinearGradient(0, horizon, 0, H);
-      floor.addColorStop(0, '#14191a');
-      floor.addColorStop(0.22, '#0b0f10');
-      floor.addColorStop(1, '#050708');
+      floor.addColorStop(0, '#161b1a');
+      floor.addColorStop(0.22, '#0c1010');
+      floor.addColorStop(1, '#060808');
       const horizonGlow = sctx.createLinearGradient(0, horizon - 80, 0, horizon + 80);
-      horizonGlow.addColorStop(0, 'rgba(206,192,166,0)');
-      horizonGlow.addColorStop(0.47, 'rgba(206,192,166,0.035)');
-      horizonGlow.addColorStop(0.5, 'rgba(214,200,172,0.085)');
-      horizonGlow.addColorStop(0.53, 'rgba(206,192,166,0.03)');
-      horizonGlow.addColorStop(1, 'rgba(206,192,166,0)');
+      horizonGlow.addColorStop(0, 'rgba(206,218,212,0)');
+      horizonGlow.addColorStop(0.47, 'rgba(206,218,212,0.035)');
+      horizonGlow.addColorStop(0.5, 'rgba(206,218,212,0.085)');
+      horizonGlow.addColorStop(0.53, 'rgba(206,218,212,0.03)');
+      horizonGlow.addColorStop(1, 'rgba(206,218,212,0)');
       const vignette = ctx.createRadialGradient(W / 2, H / 2, H * 0.32, W / 2, H / 2, H * 0.8);
       vignette.addColorStop(0, 'rgba(0,0,0,0)');
       vignette.addColorStop(1, 'rgba(0,0,0,0.52)');
@@ -3079,8 +3196,18 @@
       if (this.heroFlashT > 0) this.heroFlashT = Math.max(0, this.heroFlashT - dt);
       if (this.aim) {
         this.aim.t += dt;
+        if (this.aim.ghost && this.aim.ghost.hurtT > 0) {
+          this.aim.ghost.hurtT = Math.max(0, this.aim.ghost.hurtT - dt);
+        }
+        this._applyAimVisuals();
         if (!this.aim.fired && this.aim.t >= this.aim.fireAt) this._fireAimShot();
-        if (this.aim.t >= this.aim.total) this.aim = null;
+        if (this.aim.t >= this.aim.total) {
+          this.aim = null;
+          this.adsLevel = 0;
+          this.sightOpenLevel = 0;
+          this.viewYaw = 0;
+          this.viewPitchPx = 0;
+        }
       }
       if (this.pressedKeys.size) {
         for (const [key, ttl] of this.pressedKeys) {
@@ -3130,10 +3257,7 @@
         case 'shoot': {
           const target = session.enemies.find(e => e.id === data.targetId);
           if (target) {
-            const info = this._enemyScreenInfo(target.type, target.x, target.y, session);
-            const tx = clamp(info.chestX, 70, 1210);
-            const ty = clamp(info.chestY, 120, 620);
-            this._startAim(tx, ty, 'shoot');
+            this._startAim(data.x, data.y, data.type, 'shoot', this._makeGhost(target), target.id, session);
           } else {
             this.muzzleT = 0.09;
             this.recoilT = 0.18;
@@ -3144,9 +3268,16 @@
         case 'dry':
           this.dryT = 0.16;
           break;
-        case 'kill':
+        case 'kill': {
+          const a = this.aim;
+          if (a && !a.fired && a.ghost && a.targetId === data.id && (data.cause === 'typing' || data.cause === 'blade')) {
+            a.pendingKill = data;
+            a.ghost.hurtT = 0.28;
+            break;
+          }
           this._onKill(data, session);
           break;
+        }
         case 'itemGain': {
           const def = ITEM_TYPES[data.type];
           this.slotPulseT = 0.75;
@@ -3174,17 +3305,9 @@
           this.shake = Math.max(this.shake, 5);
           break;
         case 'blade': {
-          const info = this._enemyScreenInfo(data.target.type, data.target.x, data.target.y, session);
-          let tx;
-          let ty;
-          if (info.pr.visible) {
-            tx = info.chestX;
-            ty = clamp(info.chestY, 110, 610);
-          } else {
-            tx = info.pr.side < 0 ? 74 : VIEW_W - 74;
-            ty = 330;
-          }
-          this._startAim(tx, ty, 'blade');
+          const t = data.target;
+          const target = session.enemies.find(e => e.id === t.id);
+          this._startAim(t.x, t.y, t.type, 'blade', target ? this._makeGhost(target) : null, t.id, session);
           break;
         }
         case 'flame':
@@ -3199,11 +3322,11 @@
           this.shake = Math.max(this.shake, data.hpLoss > 0 ? 9 : 4);
           break;
         case 'advanceStart':
-          this.aim = null;
+          this._clearAim(session, true);
           this._toast('区域清空 · 自动前进', '正在前往下一区域…', this.colors.amber, 'advanceStart', 1.9);
           break;
         case 'advanceEnd':
-          this.aim = null;
+          this._clearAim(session, false);
           this.toasts = this.toasts.filter(t => t.key !== 'advanceStart');
           break;
         case 'enemyAttack': {
@@ -3236,15 +3359,21 @@
 
     _onKill(data, session) {
       const info = this._enemyScreenInfo(data.type, data.x, data.y, session);
+      info.playerX = session.player.x;
+      this._emitKillVisual(data, info);
+    }
+
+    // 击倒表现：爆点、硝烟、倒地剪影与浮字（瞄准击倒会延迟到开火瞬间调用）
+    _emitKillVisual(data, info) {
       const pr = info.pr;
-      const def = ENEMY_TYPES[data.type];
-      const color = data.cause === 'flame' ? '#ff9a3c' : def.color;
+      const def = ENEMY_TYPES[data.type] || ENEMY_TYPES.normal;
+      const color = data.cause === 'flame' ? '#ff9a4c' : def.color;
       if (pr.visible) {
         const size = clamp(info.h * 0.22, 16, 72);
         this._spawnBurst(info.chestX, info.chestY, size, color, data.cause);
         this._pushEffect({
           kind: 'fall', x: info.chestX, y: info.floorY, h: info.h, w: info.w,
-          dir: data.x >= session.player.x ? 1 : -1, t: 0, ttl: 0.52
+          dir: data.x >= info.playerX ? 1 : -1, t: 0, ttl: 0.52
         });
         this._pushEffect({
           kind: 'float', x: info.chestX, y: clamp(info.topY - 30, 130, 560), t: 0, ttl: 0.85,
@@ -3281,16 +3410,17 @@
     // 把世界坐标投影到 1280×720 逻辑屏幕；遮挡使用当前深度缓冲
     project(wx, wy, session) {
       const p = session.player;
+      const camAngle = p.angle + this.viewYaw;
       const dx = wx - p.x;
       const dy = wy - p.y;
       const dist = Math.hypot(dx, dy);
-      const rel = angleDiff(Math.atan2(dy, dx), p.angle);
+      const rel = angleDiff(Math.atan2(dy, dx), camAngle);
       const perpRaw = dist * Math.cos(rel);
       const perp = Math.max(perpRaw, 0.05);
       const lateral = dist * Math.sin(rel);
       const tanHF = CONFIG.TAN_HALF_FOV;
       const sx = VIEW_W / 2 + (lateral / (perp * tanHF)) * (VIEW_W / 2);
-      const horizon = VIEW_H / 2;
+      const horizon = VIEW_H / 2 + this.viewPitchPx;
       const unit = VIEW_H / perp;
       const inFov = Math.abs(rel) <= CONFIG.FOV * 0.5 && perpRaw > 0.08;
       const onScreen = inFov && sx >= 0 && sx <= VIEW_W;
@@ -3449,13 +3579,14 @@
     }
 
     // 地板/天花板 raycast 纹理投射（仅在“高”画质静态场景烘焙时调用一次）
-    _castSurfaces(sctx, session) {
+    _castSurfaces(sctx, session, yaw, pitchPx) {
       const lib = this._ensureMaterials();
-      const sw = this.sceneCanvas.width;
-      const sh = this.sceneCanvas.height;
+      const sw = sctx.canvas.width;
+      const sh = sctx.canvas.height;
       const W = VIEW_W;
       const H = VIEW_H;
-      const horizon = H / 2;
+      const halfH = H / 2;
+      const hz = halfH + (pitchPx || 0);
       const p = session.player;
       const sector = session.map.sectors[clamp(session.sectorIndex, 0, session.map.sectors.length - 1)];
       const themeIdx = sector ? (sector.palette | 0) : 0;
@@ -3474,17 +3605,20 @@
       const fireLine = sector ? sector.baseX + 4.72 : 0;
       const endLine = sector ? sector.baseX + 7.52 : 0;
       const W2 = W / 2;
+      const A = p.angle + (yaw || 0);
+      const cosA = Math.cos(A);
+      const sinA = Math.sin(A);
       for (let sy = 0; sy < sh; sy++) {
         const yL = (sy + 0.5) * (H / sh);
-        const below = yL >= horizon;
-        const dy = below ? (yL - horizon) : (horizon - yL);
+        const below = yL >= hz;
+        const dy = below ? (yL - hz) : (hz - yL);
         const rowOff = sy * sw;
         if (dy < 0.55) {
           const c = 0xff000000 | ((fog[2] + 5) << 16) | ((fog[1] + 5) << 8) | (fog[0] + 4);
           for (let sx = 0; sx < sw; sx++) out[rowOff + sx] = c;
           continue;
         }
-        const perp = horizon / dy;
+        const perp = halfH / dy;
         const tex = below ? floorTex : ceilTex;
         let fogK;
         if (below) fogK = clamp(1 - Math.exp(-perp * 0.062), 0.04, 0.9);
@@ -3493,37 +3627,40 @@
         const fr = fog[0] * fogK;
         const fg = fog[1] * fogK;
         const fb = fog[2] * fogK;
-        const wx = p.x + perp;
-        const tx = ((wx * 128) | 0) & 255;
         const latScale = (W / sw) / W2 * tanHF * perp;
         const lat0 = (-W2 + 0.5 * W / sw) * latScale;
-        const inBayX = below && wx >= bayX0 && wx <= bayX1;
-        const inNeckX = below && wx >= neckX0 && wx <= neckX1;
-        const fireX = below && wx >= fireLine && wx <= fireLine + 0.085;
-        const endX = below && wx >= endLine && wx <= endLine + 0.16;
+        let wx = p.x + perp * cosA - lat0 * sinA;
+        let wy = p.y + perp * sinA + lat0 * cosA;
+        const stepWx = -latScale * sinA;
+        const stepWy = latScale * cosA;
         const centerBoost = below ? Math.max(0, 1 - perp * 0.055) : 0;
-        for (let sx = 0; sx < sw; sx++) {
-          const wy = p.y + lat0 + latScale * sx;
+        for (let sx = 0; sx < sw; sx++, wx += stepWx, wy += stepWy) {
+          const tx = ((wx * 128) | 0) & 255;
           const ty = ((wy * 128) | 0) & 255;
           const c = tex[(ty << 8) | tx];
           let r = c & 255;
           let g = (c >> 8) & 255;
           let b = (c >> 16) & 255;
           if (below) {
-            let paint = 0;
-            if (inBayX) {
+            if (sector && wx >= bayX0 && wx <= bayX1) {
               const dl = Math.min(Math.abs(wy - 4), Math.abs(wy - 5.5), Math.abs(wy - 7));
-              const wear = ((Math.sin(wx * 9.1 + wy * 13.7) + 1) * 0.5);
-              if (dl < 0.055) paint = 0.18 + wear * 0.16;
-              else if (fireX || endX) paint = 0.28 + wear * 0.18;
-              else if (wx > sector.baseX + 0.15 && wx < sector.baseX + 0.3) paint = 0.18;
+              let paint = 0;
+              if (dl < 0.055) {
+                const wear = ((Math.sin(wx * 9.1 + wy * 13.7) + 1) * 0.5);
+                paint = 0.18 + wear * 0.16;
+              } else if ((wx >= fireLine && wx <= fireLine + 0.085) || (wx >= endLine && wx <= endLine + 0.16)) {
+                const wear = ((Math.sin(wx * 9.1 + wy * 13.7) + 1) * 0.5);
+                paint = 0.28 + wear * 0.18;
+              } else if (wx > sector.baseX + 0.15 && wx < sector.baseX + 0.3) {
+                paint = 0.18;
+              }
+              if (paint > 0) {
+                r = (r * (1 - paint) + hazard[0] * paint) | 0;
+                g = (g * (1 - paint) + hazard[1] * paint) | 0;
+                b = (b * (1 - paint) + hazard[2] * paint) | 0;
+              }
             }
-            if (paint > 0) {
-              r = (r * (1 - paint) + hazard[0] * paint) | 0;
-              g = (g * (1 - paint) + hazard[1] * paint) | 0;
-              b = (b * (1 - paint) + hazard[2] * paint) | 0;
-            }
-            if (inNeckX) {
+            if (wx >= neckX0 && wx <= neckX1) {
               r = (r * 0.7 + 14) | 0;
               g = (g * 0.77 + 16) | 0;
               b = (b * 0.83 + 18) | 0;
@@ -3550,7 +3687,7 @@
       const H = VIEW_H;
       const sg = this._staticGrads || (this._staticGrads = this._makeStaticGrads());
       if (detailed && this.sceneCtx) {
-        this._castSurfaces(this.sceneCtx, session);
+        this._castSurfaces(this.sceneCtx, session, 0, 0);
         const sctx = this.sceneCtx;
         const sw = this.sceneCanvas.width;
         const sh = this.sceneCanvas.height;
@@ -3571,15 +3708,48 @@
         if (ov.vignette) sctx.drawImage(ov.vignette, 0, 0, W, H);
         return;
       }
+      const hz = H / 2 + this.viewPitchPx;
       ctx.fillStyle = sg.ceil;
-      ctx.fillRect(-24, -24, W + 48, H / 2 + 24);
+      ctx.fillRect(-24, -24, W + 48, hz + 24);
       ctx.fillStyle = sg.floor;
-      ctx.fillRect(-24, H / 2, W + 48, H / 2 + 24);
+      ctx.fillRect(-24, hz, W + 48, H - hz + 24);
       ctx.fillStyle = sg.horizonGlow;
-      ctx.fillRect(-24, H / 2 - 80, W + 48, 160);
+      ctx.fillRect(-24, hz - 80, W + 48, 160);
       this._drawWalls(session, ctx);
       const ov = this._getOverlays();
       if (ov.vignette) ctx.drawImage(ov.vignette, 0, 0, W, H);
+    }
+
+    // 动态高画质场景：瞄准转向与自动前进过渡时，以低分辨率地面/天花投射 + 实时墙体渲染
+    // 灯光色温/亮度与静态烘焙完全一致，消除“走路忽明忽暗”
+    _renderDynamicHigh(session) {
+      const sctx = this.sceneCtx;
+      const sw = this.sceneCanvas.width;
+      const sh = this.sceneCanvas.height;
+      const W = VIEW_W;
+      const H = VIEW_H;
+      if (!sctx || !this.liveCanvas || !this.liveCtx) {
+        this._renderEnvironment(session, sctx || this.ctx, false);
+        return;
+      }
+      this._castSurfaces(this.liveCtx, session, this.viewYaw, this.viewPitchPx);
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.globalAlpha = 1;
+      sctx.globalCompositeOperation = 'source-over';
+      sctx.setLineDash([]);
+      sctx.imageSmoothingEnabled = true;
+      sctx.drawImage(this.liveCanvas, 0, 0, sw, sh);
+      sctx.setTransform(sw / W, 0, 0, sh / H, 0, 0);
+      this._drawWalls(session, sctx);
+      const T = THEMES[this._sectorTheme(session)];
+      const hg = sctx.createLinearGradient(0, H / 2 - 110, 0, H / 2 + 70);
+      hg.addColorStop(0, 'rgba(' + T.lamp[0] + ',' + T.lamp[1] + ',' + T.lamp[2] + ',0)');
+      hg.addColorStop(0.5, 'rgba(' + T.lamp[0] + ',' + T.lamp[1] + ',' + T.lamp[2] + ',0.055)');
+      hg.addColorStop(1, 'rgba(0,0,0,0)');
+      sctx.fillStyle = hg;
+      sctx.fillRect(0, H / 2 - 110, W, 180);
+      const ov = this._getOverlays();
+      if (ov.vignette) sctx.drawImage(ov.vignette, 0, 0, W, H);
     }
 
     _drawWorld(session) {
@@ -3587,18 +3757,25 @@
       const W = VIEW_W;
       const H = VIEW_H;
       const transitioning = !!session.transition;
+      const dynamicView = Math.abs(this.viewYaw) > 1e-6 || Math.abs(this.viewPitchPx) > 1e-4;
       if (this.sceneCanvas && this.sceneCtx) {
         const sctx = this.sceneCtx;
         const sw = this.sceneCanvas.width;
         const sh = this.sceneCanvas.height;
-        if (transitioning) {
-          sctx.setTransform(sw / W, 0, 0, sh / H, 0, 0);
-          sctx.globalAlpha = 1;
-          sctx.globalCompositeOperation = 'source-over';
-          sctx.setLineDash([]);
-          this._renderEnvironment(session, sctx, false);
+        if (transitioning || dynamicView) {
           this._sceneCacheValid = false;
+          this.dynamicScene = true;
+          if (this.quality === 'high') {
+            this._renderDynamicHigh(session);
+          } else {
+            sctx.setTransform(sw / W, 0, 0, sh / H, 0, 0);
+            sctx.globalAlpha = 1;
+            sctx.globalCompositeOperation = 'source-over';
+            sctx.setLineDash([]);
+            this._renderEnvironment(session, sctx, false);
+          }
         } else {
+          this.dynamicScene = false;
           const key = session.seed + ':' + session.sectorIndex + ':' + this.quality + ':' + this.pixelW + 'x' + this.pixelH;
           if (!this._sceneCacheValid || this._sceneKey !== key) {
             const nowFn = (typeof performance !== 'undefined' && performance.now) ? () => performance.now() : () => Date.now();
@@ -3620,6 +3797,7 @@
         }
         ctx.drawImage(this.sceneCanvas, 0, 0, W, H);
       } else {
+        this.dynamicScene = true;
         this._renderEnvironment(session, ctx, false);
       }
 
@@ -3632,6 +3810,13 @@
         const item = { e, def: ENEMY_TYPES[e.type], pr };
         if (pr.visible) bills.push({ kind: 'enemy', depth: pr.perp, e, def: item.def, pr });
         else hidden.push(item);
+      }
+      if (this.aim && this.aim.ghost) {
+        const g = this.aim.ghost;
+        const pr = this.project(g.x, g.y, session);
+        if (pr.visible) {
+          bills.push({ kind: 'ghost', depth: pr.perp, e: g, def: ENEMY_TYPES[g.type] || ENEMY_TYPES.normal, pr });
+        }
       }
       for (const z of session.zones) {
         const pr = this.project(z.x, z.y, session);
@@ -3663,7 +3848,7 @@
         const s2 = i * 53.71 + 3.3;
         const fx = (Math.sin(s1) * 0.5 + 0.5) * 1140 + 60 + Math.sin(t * 0.13 + s2) * 26;
         const fy = 120 + (Math.cos(s2) * 0.5 + 0.5) * 420 + Math.sin(t * 0.27 + s1) * 16;
-        const a = 0.1 + 0.22 * (0.5 + 0.5 * Math.sin(t * 1.1 + s1 * 2.3));
+        const a = 0.14 + 0.1 * (0.5 + 0.5 * Math.sin(t * 1.1 + s1 * 2.3));
         ctx.fillStyle = 'rgba(' + T.lamp[0] + ',' + T.lamp[1] + ',' + T.lamp[2] + ',' + a.toFixed(3) + ')';
         const r = 1.0 + (i % 3) * 0.55;
         ctx.beginPath();
@@ -3680,7 +3865,7 @@
       const map = session.map;
       const W = VIEW_W;
       const H = VIEW_H;
-      const horizon = H / 2;
+      const horizon = H / 2 + this.viewPitchPx;
       const rc = this.rayCount;
       const colW = W / rc;
       const tanHF = CONFIG.TAN_HALF_FOV;
@@ -3689,7 +3874,7 @@
       for (let i = 0; i < rc; i++) {
         const camX = 2 * (i + 0.5) / rc - 1;
         const angOff = Math.atan(camX * tanHF);
-        const ang = p.angle + angOff;
+        const ang = p.angle + this.viewYaw + angOff;
         const dirX = Math.cos(ang);
         const dirY = Math.sin(ang);
         const hit = castRay(map, p.x, p.y, dirX, dirY, 40);
@@ -4558,12 +4743,12 @@
       ctx.restore();
     }
 
-    // 枪口位置统一导出：由当前武器姿态（呼吸、瞄准旋转、后坐）计算
+    // 枪口位置统一导出：由当前武器姿态（腰射/举枪、呼吸、后坐）计算
     _heroMuzzle() {
       return this._weaponPose().muzzle;
     }
 
-    // 武器姿态：呼吸浮动 + 目标瞄准旋转（绕肩托枢轴）+ 沿枪管后的后坐
+    // 武器姿态：腰射呼吸 + 举枪 ADS 进度 + 镜盖开启 + 后坐
     _weaponPose() {
       const P0X = 1175;
       const P0Y = 690;
@@ -4571,109 +4756,211 @@
       const M0Y = 497 - 0.51 * 18;
       const bobX = Math.sin(this.time * 1.9) * 1.9;
       const bobY = Math.abs(Math.sin(this.time * 3.8)) * 2.8;
-      let k = 0;
-      let pivotX = P0X;
-      let pivotY = P0Y;
-      const a = this.aim;
-      if (a) {
-        pivotX = a.pivotX;
-        pivotY = a.pivotY;
-        if (a.t >= a.holdEnd) {
-          const u = clamp((a.t - a.holdEnd) / (a.total - a.holdEnd), 0, 1);
-          k = 1 - (u * u * (3 - 2 * u));
-        } else if (a.t >= a.snapEnd) {
-          k = 1;
-        } else if (a.t > 0) {
-          const u = clamp(a.t / a.snapEnd, 0, 1);
-          k = 1 - Math.pow(1 - u, 3);
-        }
-      }
-      let delta = 0;
-      if (a) {
-        // 以带呼吸偏移的实际枢轴计算瞄准角，保证枪管轴线严格穿过目标点
-        const baseAng = Math.atan2(M0Y - a.pivotY, M0X - a.pivotX);
-        const targetAng = Math.atan2(a.targetY - (a.pivotY + bobY), a.targetX - (a.pivotX + bobX));
-        let full = targetAng - baseAng;
-        while (full > Math.PI) full -= TAU;
-        while (full < -Math.PI) full += TAU;
-        delta = full * k;
-      }
-      const c = Math.cos(delta);
-      const s = Math.sin(delta);
-      const vx = M0X - pivotX;
-      const vy = M0Y - pivotY;
+      const ads = clamp(this.adsLevel || 0, 0, 1);
+      const sightOpen = clamp(this.sightOpenLevel || 0, 0, 1);
+      const vx = M0X - P0X;
+      const vy = M0Y - P0Y;
       const vl = Math.hypot(vx, vy) || 1;
-      const axisX = (vx * c - vy * s) / vl;
-      const axisY = (vx * s + vy * c) / vl;
+      const axisX = vx / vl;
+      const axisY = vy / vl;
       const recoil = this.recoilT > 0 ? Math.sin((1 - this.recoilT / 0.18) * Math.PI) : 0;
       const kick = recoil * 15;
       const offX = bobX - axisX * kick;
       const offY = bobY - axisY * kick;
+      const hipMuzzle = { x: M0X + offX, y: M0Y + offY };
+      const adsMuzzle = { x: RETICLE_X, y: RETICLE_Y + 34 + recoil * 12 };
+      const muzzle = {
+        x: hipMuzzle.x + (adsMuzzle.x - hipMuzzle.x) * ads,
+        y: hipMuzzle.y + (adsMuzzle.y - hipMuzzle.y) * ads
+      };
       return {
-        pivotX, pivotY, delta, bobX, bobY, recoil, kick, axisX, axisY,
-        offsetX: offX, offsetY: offY, aimFactor: k,
-        muzzle: {
-          x: pivotX + (vx * c - vy * s) + offX,
-          y: pivotY + (vx * s + vy * c) + offY
-        }
+        pivotX: P0X, pivotY: P0Y, delta: 0, bobX, bobY, recoil, kick, axisX, axisY,
+        offsetX: offX, offsetY: offY, aimFactor: ads, ads, sightOpen,
+        reticle: { x: RETICLE_X, y: RETICLE_Y },
+        muzzle, hipMuzzle, adsMuzzle
       };
     }
 
     // 把枪械局部坐标 (a=沿枪管向枪托, s=垂直向下为正) 转到当前姿态的屏幕坐标
     _weaponPoint(pose, a, s) {
+      if (pose.ads > 0.5) {
+        return {
+          x: RETICLE_X + 58,
+          y: RETICLE_Y + 96 + pose.recoil * 12
+        };
+      }
       const x0 = 878 + 0.86 * a - 0.51 * s;
       const y0 = 497 + 0.51 * a + 0.86 * s;
-      const c = Math.cos(pose.delta);
-      const sn = Math.sin(pose.delta);
-      const dx = x0 - pose.pivotX;
-      const dy = y0 - pose.pivotY;
-      return {
-        x: pose.pivotX + dx * c - dy * sn + pose.offsetX,
-        y: pose.pivotY + dx * sn + dy * c + pose.offsetY
-      };
+      return { x: x0 + pose.offsetX, y: y0 + pose.offsetY };
     }
 
-    _startAim(tx, ty, kind) {
-      const P0X = 1175;
-      const P0Y = 690;
-      const M0X = 878 - 0.86 * 18;
-      const M0Y = 497 - 0.51 * 18;
-      const shift = clamp((tx - 640) * 0.085, -58, 58);
-      const pivotX = P0X + shift;
-      const pivotY = P0Y - Math.abs(shift) * 0.12;
-      const baseAng = Math.atan2(M0Y - pivotY, M0X - pivotX);
-      const targetAng = Math.atan2(ty - pivotY, tx - pivotX);
-      let delta = targetAng - baseAng;
-      while (delta > Math.PI) delta -= TAU;
-      while (delta < -Math.PI) delta += TAU;
+    _makeGhost(target) {
+      const g = Object.assign({}, target);
+      g.moving = false;
+      g.stunT = 0;
+      g.attackPhase = 0;
+      g.windup = 0;
+      g.fireT = 0;
+      g.hurtT = 0;
+      return g;
+    }
+
+    // 结束当前瞄准：flush=true 时把尚未表现的击倒特效补在目标当前投影处
+    _clearAim(session, flush) {
+      const a = this.aim;
+      if (a && flush && a.pendingKill && session) {
+        const info = this._enemyScreenInfo(a.pendingKill.type, a.pendingKill.x, a.pendingKill.y, session);
+        info.playerX = session.player.x;
+        this._emitKillVisual(a.pendingKill, info);
+      }
+      this.aim = null;
+      this.adsLevel = 0;
+      this.sightOpenLevel = 0;
+      this.viewYaw = 0;
+      this.viewPitchPx = 0;
+    }
+
+    // 按当前瞄准进度更新举枪、镜盖与视角偏移
+    _applyAimVisuals() {
+      const a = this.aim;
+      if (!a) {
+        this.adsLevel = 0;
+        this.sightOpenLevel = 0;
+        return;
+      }
+      const t = a.t;
+      if (t < a.raiseEnd) {
+        const u = clamp(t / a.raiseEnd, 0, 1);
+        const e = 1 - Math.pow(1 - u, 3);
+        this.adsLevel = a.adsStart + (1 - a.adsStart) * e;
+        this.viewYaw = a.yawStart + (a.yawTarget - a.yawStart) * e;
+        this.viewPitchPx = a.pitchStart + (a.pitchTarget - a.pitchStart) * e;
+        const so = clamp(t / Math.max(0.001, a.raiseEnd * 0.85), 0, 1);
+        this.sightOpenLevel = a.sightStart + (1 - a.sightStart) * (1 - Math.pow(1 - so, 3));
+      } else if (t < a.holdEnd) {
+        this.adsLevel = 1;
+        this.sightOpenLevel = 1;
+        this.viewYaw = a.yawTarget;
+        this.viewPitchPx = a.pitchTarget;
+      } else if (t < a.total) {
+        const u = clamp((t - a.holdEnd) / Math.max(0.001, a.total - a.holdEnd), 0, 1);
+        const e = u * u * (3 - 2 * u);
+        this.adsLevel = 1 - e;
+        this.sightOpenLevel = clamp(1 - u * 2.4, 0, 1);
+        this.viewYaw = a.yawTarget * (1 - e);
+        this.viewPitchPx = a.pitchTarget * (1 - e);
+      } else {
+        this.adsLevel = 0;
+        this.sightOpenLevel = 0;
+        this.viewYaw = 0;
+        this.viewPitchPx = 0;
+      }
+    }
+
+    // 举枪瞄准：视角转向目标使胸口投影落到红点锚点，随后开火
+    _startAim(worldX, worldY, type, kind, ghost, targetId, session) {
+      const prevAds = this.adsLevel;
+      const prevSight = this.sightOpenLevel;
+      const prevYaw = this.viewYaw;
+      const prevPitch = this.viewPitchPx;
+      this._clearAim(session, true);
+      this.viewYaw = prevYaw;
+      this.viewPitchPx = prevPitch;
+      const p = session.player;
+      const dx = worldX - p.x;
+      const dy = worldY - p.y;
+      const dist = Math.max(0.1, Math.hypot(dx, dy));
+      const hf = type === 'swift' ? 1.06 : (type === 'bulwark' ? 1.24 : 1.14);
+      const yawTarget = angleDiff(Math.atan2(dy, dx), p.angle);
+      const pitchTarget = RETICLE_Y - VIEW_H / 2 - (0.5 - 0.64 * hf) * (VIEW_H / dist);
       this._aimSeq += 1;
       this.aim = {
-        seq: this._aimSeq, kind: kind || 'shoot', t: 0,
-        targetX: tx, targetY: ty, pivotX, pivotY, delta,
-        snapEnd: 0.04, fireAt: 0.04, holdEnd: 0.13, total: 0.36, fired: false
+        seq: this._aimSeq, kind: kind || 'shoot',
+        t: 0,
+        worldX, worldY, type,
+        targetId: targetId == null ? (ghost ? ghost.id : null) : targetId,
+        ghost: ghost || null,
+        playerX: p.x, playerY: p.y, baseAngle: p.angle,
+        dist, heightFactor: hf,
+        yawStart: prevYaw, pitchStart: prevPitch,
+        yawTarget, pitchTarget,
+        adsStart: clamp(prevAds, 0, 1), sightStart: clamp(prevSight, 0, 1),
+        raiseEnd: 0.09, fireAt: 0.11, holdEnd: 0.24, total: 0.48,
+        fired: false, pendingKill: null
       };
+      this._applyAimVisuals();
     }
 
-    // 在枪身对准目标的瞬间开火：枪口火光、曳光、抛壳、硝烟与 QA 瞄准数据
+    // 在视角与瞄具完全对准的开火时刻，把延迟的击倒特效落到目标胸口
+    _emitAimKill(a, sx, sy) {
+      const data = a.pendingKill;
+      if (!data) return;
+      a.pendingKill = null;
+      const dist = Math.max(0.05, a.dist || 5);
+      const unit = VIEW_H / dist;
+      const hf = a.heightFactor || 1.14;
+      const h = unit * hf;
+      const w = h * (a.type === 'swift' ? 0.38 : (a.type === 'bulwark' ? 0.54 : 0.44));
+      const floorY = VIEW_H / 2 + this.viewPitchPx + 0.5 * unit;
+      const info = {
+        pr: { visible: true, side: data.y >= a.playerY ? 1 : -1 },
+        h, w, floorY, topY: floorY - h,
+        chestX: sx, chestY: sy, playerX: a.playerX
+      };
+      this._emitKillVisual(data, info);
+    }
+
+    // 开火瞬间：从实际枪口生成曳光/抛壳/硝烟，并记录瞄具与目标的对准误差
     _fireAimShot() {
       const a = this.aim;
       if (!a || a.fired) return;
       a.fired = true;
       const pose = this._weaponPose();
       const muzzle = pose.muzzle;
-      const target = { x: a.targetX, y: a.targetY };
+      const sightX = pose.reticle.x;
+      const sightY = pose.reticle.y;
+      const dx = a.worldX - a.playerX;
+      const dy = a.worldY - a.playerY;
+      const dist = Math.hypot(dx, dy) || 0.1;
+      const camAngle = a.baseAngle + this.viewYaw;
+      const rel = angleDiff(Math.atan2(dy, dx), camAngle);
+      const perp = Math.max(0.05, dist * Math.cos(rel));
+      const sx = VIEW_W / 2 + (dist * Math.sin(rel) / (perp * CONFIG.TAN_HALF_FOV)) * (VIEW_W / 2);
+      const unit = VIEW_H / perp;
+      const chestY = VIEW_H / 2 + this.viewPitchPx + (0.5 - 0.64 * a.heightFactor) * unit;
+      const sightErrorPx = Math.hypot(sx - sightX, chestY - sightY);
+      const target = { x: sx, y: chestY };
+      const yawErr = angleDiff(Math.atan2(dy, dx), camAngle);
+      this.lastShot = {
+        seq: a.seq, kind: a.kind,
+        targetWorld: { x: +a.worldX.toFixed(3), y: +a.worldY.toFixed(3) },
+        targetX: +sx.toFixed(2), targetY: +chestY.toFixed(2),
+        sightX: +sightX.toFixed(2), sightY: +sightY.toFixed(2),
+        sightErrorPx: +sightErrorPx.toFixed(4),
+        muzzleX: +muzzle.x.toFixed(2), muzzleY: +muzzle.y.toFixed(2),
+        viewYawDeg: +(this.viewYaw * 180 / Math.PI).toFixed(3),
+        viewPitchPx: +this.viewPitchPx.toFixed(2),
+        adsAtFire: +pose.ads.toFixed(3),
+        sightOpenAtFire: +pose.sightOpen.toFixed(3),
+        angleErrorDeg: +(yawErr * 180 / Math.PI).toFixed(4),
+        yawErrorDeg: +(yawErr * 180 / Math.PI).toFixed(4),
+        deltaDeg: +(a.yawTarget * 180 / Math.PI).toFixed(2),
+        alignedAt: +a.t.toFixed(3)
+      };
       if (a.kind === 'blade') {
-        const dx = target.x - muzzle.x;
-        const dy = target.y - muzzle.y;
-        const len = Math.hypot(dx, dy) || 1;
+        const ddx = target.x - muzzle.x;
+        const ddy = target.y - muzzle.y;
+        const len = Math.hypot(ddx, ddy) || 1;
         const bend = ((a.seq % 2) === 0) ? 1 : -1;
         const bendAmt = Math.min(72, len * 0.16) * bend;
         this._pushEffect({
           kind: 'blade', t: 0, ttl: 0.34, x0: muzzle.x, y0: muzzle.y, x1: target.x, y1: target.y,
-          cx: (muzzle.x + target.x) / 2 + (-dy / len) * bendAmt,
-          cy: (muzzle.y + target.y) / 2 + (dx / len) * bendAmt
+          cx: (muzzle.x + target.x) / 2 + (-ddy / len) * bendAmt,
+          cy: (muzzle.y + target.y) / 2 + (ddx / len) * bendAmt
         });
         this.shake = Math.max(this.shake, 2.2);
+        this._emitAimKill(a, target.x, target.y);
+        a.ghost = null;
         return;
       }
       this.muzzleT = 0.09;
@@ -4681,22 +4968,6 @@
       this.hitT = Math.max(this.hitT, 0.2);
       this.heroFlashT = 0.09;
       this.shake = Math.max(this.shake, 2.4);
-      const effPX = pose.pivotX + pose.bobX;
-      const effPY = pose.pivotY + pose.bobY;
-      const boreAngle = Math.atan2(muzzle.y - effPY, muzzle.x - effPX);
-      const targetAngle = Math.atan2(target.y - effPY, target.x - effPX);
-      let err = boreAngle - targetAngle;
-      while (err > Math.PI) err -= TAU;
-      while (err < -Math.PI) err += TAU;
-      this.lastShot = {
-        seq: a.seq, kind: a.kind,
-        targetX: +target.x.toFixed(2), targetY: +target.y.toFixed(2),
-        muzzleX: +muzzle.x.toFixed(2), muzzleY: +muzzle.y.toFixed(2),
-        boreAngle: +boreAngle.toFixed(6), targetAngle: +targetAngle.toFixed(6),
-        angleErrorDeg: +(err * 180 / Math.PI).toFixed(4),
-        deltaDeg: +(pose.delta * 180 / Math.PI).toFixed(2),
-        alignedAt: +a.t.toFixed(3)
-      };
       this._pushEffect({
         kind: 'heroShot', t: 0, ttl: 0.14,
         x0: muzzle.x, y0: muzzle.y, x1: target.x, y1: target.y
@@ -4714,14 +4985,31 @@
         vx: 150 + Math.random() * 55, vy: -230 - Math.random() * 40,
         rot: Math.random() * TAU, spin: 9 + Math.random() * 7, size: 6
       });
+      this._emitAimKill(a, target.x, target.y);
+      a.ghost = null;
     }
 
-    // 主角配枪：原创 LF-07 卡宾枪（长枪管、制退器、导轨、红点瞄具、弧形弹匣、握把、枪托）
+    // 主角配枪：腰射 LF-07 侧视 + 举枪后视红点镜
     _drawWeapon() {
+      const pose = this._weaponPose();
+      if (pose.ads < 0.999) this._drawWeaponHip(pose);
+      if (pose.ads > 0.001) this._drawWeaponAds(pose);
+    }
+
+    _drawWeaponHip(pose) {
       const ctx = this.ctx;
       const sg = this._staticGrads || (this._staticGrads = this._makeStaticGrads());
-      const pose = this._weaponPose();
+      const lift = pose.ads;
       ctx.save();
+      if (lift > 0.001) {
+        ctx.globalAlpha = clamp(1 - lift * 0.92, 0.08, 1);
+        // 抬枪：向屏幕中心上方移动并略微放大
+        ctx.translate((RETICLE_X - 900) * lift, (RETICLE_Y - 540) * lift);
+        ctx.translate(900, 540);
+        const sc = 1 + 0.07 * lift;
+        ctx.scale(sc, sc);
+        ctx.translate(-900, -540);
+      }
       ctx.translate(pose.offsetX, pose.offsetY);
       ctx.translate(pose.pivotX, pose.pivotY);
       ctx.rotate(pose.delta);
@@ -4912,6 +5200,274 @@
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(-10 * k, 0, 11 * k, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // 举枪 ADS 后视：红点镜居中于 RETICLE，镜盖翻开、红点亮起，下方为前伸枪身与手套
+    _drawWeaponAds(pose) {
+      const ctx = this.ctx;
+      const a = clamp(pose.ads, 0, 1);
+      const open = clamp(pose.sightOpen, 0, 1);
+      const rx = RETICLE_X;
+      const ry = RETICLE_Y;
+      const introY = (1 - a) * 130;
+      const swayX = Math.sin(this.time * 1.9) * 0.7;
+      const swayY = Math.abs(Math.sin(this.time * 3.8)) * 0.9;
+      const rec = pose.recoil;
+      ctx.save();
+      ctx.globalAlpha = clamp(a * 1.35, 0, 1);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      // 下方枪身（透视收缩的导轨/护木与双手），只随呼吸与后坐轻微摆动
+      const by = introY + swayY + rec * 12;
+      const bx = swayX;
+      ctx.save();
+      ctx.translate(bx, by);
+      const bodyGrad = ctx.createLinearGradient(0, ry + 20, 0, ry + 360);
+      bodyGrad.addColorStop(0, '#2c3230');
+      bodyGrad.addColorStop(0.4, '#1d2321');
+      bodyGrad.addColorStop(1, '#111514');
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.moveTo(rx - 58, ry + 42);
+      ctx.lineTo(rx + 58, ry + 42);
+      ctx.lineTo(rx + 150, ry + 240);
+      ctx.lineTo(rx + 215, 730);
+      ctx.lineTo(rx - 215, 730);
+      ctx.lineTo(rx - 150, ry + 240);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(150,160,148,0.32)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // 向镜头延伸的导轨肋条
+      for (let k = 0; k < 5; k++) {
+        const t = k / 4;
+        const y = ry + 52 + t * 150;
+        const hw = 40 + t * 74;
+        ctx.fillStyle = 'rgba(8,11,10,0.55)';
+        ctx.fillRect(rx - hw, y, hw * 2, 6 + t * 5);
+        ctx.fillStyle = 'rgba(196,204,190,0.12)';
+        ctx.fillRect(rx - hw, y, hw * 2, 2);
+      }
+      // 护木散热孔
+      for (let k = 0; k < 3; k++) {
+        const y = ry + 120 + k * 42;
+        const hw = 46 + k * 16;
+        ctx.fillStyle = 'rgba(4,7,7,0.75)';
+        ctx.beginPath();
+        ctx.ellipse(rx - hw - 22, y, 10 + k * 2, 5 + k, -0.2, 0, TAU);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(rx + hw + 22, y, 10 + k * 2, 5 + k, 0.2, 0, TAU);
+        ctx.fill();
+      }
+      // 双手手套
+      const gloveGrad = ctx.createLinearGradient(0, ry + 150, 0, ry + 380);
+      gloveGrad.addColorStop(0, '#262b25');
+      gloveGrad.addColorStop(1, '#141815');
+      ctx.fillStyle = gloveGrad;
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 2;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(rx + side * 128, ry + 158);
+        ctx.quadraticCurveTo(rx + side * 190, ry + 190, rx + side * 196, ry + 260);
+        ctx.quadraticCurveTo(rx + side * 196, ry + 318, rx + side * 140, ry + 330);
+        ctx.quadraticCurveTo(rx + side * 90, ry + 322, rx + side * 86, ry + 252);
+        ctx.quadraticCurveTo(rx + side * 86, ry + 188, rx + side * 128, ry + 158);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(190,200,182,0.2)';
+      ctx.lineWidth = 2;
+      for (let k = 0; k < 3; k++) {
+        const gy = ry + 190 + k * 32;
+        ctx.beginPath();
+        ctx.moveTo(rx - 170 + k * 4, gy);
+        ctx.quadraticCurveTo(rx - 140, gy - 8, rx - 108, gy + 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(rx + 170 - k * 4, gy);
+        ctx.quadraticCurveTo(rx + 140, gy - 8, rx + 108, gy + 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 红点镜：居中于锚点，不随呼吸偏移，保证红点恒定压在目标胸口
+      ctx.save();
+      ctx.translate(rx, ry + introY);
+      // 镜座
+      ctx.fillStyle = '#121715';
+      ctx.beginPath();
+      ctx.moveTo(-46, 58);
+      ctx.lineTo(46, 58);
+      ctx.lineTo(64, 92);
+      ctx.lineTo(-64, 92);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(160,172,158,0.28)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      // 外框
+      const frameGrad = ctx.createLinearGradient(-80, -74, 80, 74);
+      frameGrad.addColorStop(0, '#3a423c');
+      frameGrad.addColorStop(0.45, '#232a26');
+      frameGrad.addColorStop(1, '#151a17');
+      ctx.fillStyle = frameGrad;
+      ctx.beginPath();
+      ctx.moveTo(-56, -74);
+      ctx.lineTo(56, -74);
+      ctx.quadraticCurveTo(82, -72, 84, -44);
+      ctx.lineTo(84, 44);
+      ctx.quadraticCurveTo(82, 72, 56, 74);
+      ctx.lineTo(-56, 74);
+      ctx.quadraticCurveTo(-82, 72, -84, 44);
+      ctx.lineTo(-84, -44);
+      ctx.quadraticCurveTo(-82, -72, -56, -74);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(6,9,8,0.85)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(196,204,184,0.22)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-70, -66);
+      ctx.lineTo(-38, -68);
+      ctx.stroke();
+      // 侧面旋钮与顶部护翼
+      ctx.fillStyle = '#1b211d';
+      roundRectPath(ctx, -98, -12, 16, 40, 5);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(170,180,164,0.25)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      roundRectPath(ctx, 82, -12, 16, 40, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#171d19';
+      roundRectPath(ctx, -42, -86, 84, 14, 5);
+      ctx.fill();
+      ctx.stroke();
+      // 镜片
+      const lensGrad = ctx.createRadialGradient(0, 0, 6, 0, 0, 76);
+      const lensBright = 0.18 + open * 0.5;
+      lensGrad.addColorStop(0, 'rgba(182,214,204,' + (0.08 + lensBright * 0.22).toFixed(3) + ')');
+      lensGrad.addColorStop(0.55, 'rgba(38,54,52,' + (0.34 + lensBright * 0.3).toFixed(3) + ')');
+      lensGrad.addColorStop(1, 'rgba(5,9,9,0.88)');
+      ctx.fillStyle = lensGrad;
+      roundRectPath(ctx, -66, -60, 132, 120, 18);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(150,176,164,' + (0.12 + open * 0.22).toFixed(3) + ')';
+      ctx.lineWidth = 1.2;
+      roundRectPath(ctx, -66, -60, 132, 120, 18);
+      ctx.stroke();
+      if (open > 0.05) {
+        ctx.save();
+        ctx.globalAlpha = open * 0.14;
+        ctx.strokeStyle = '#d6efe6';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-42, -42);
+        ctx.lineTo(-14, -50);
+        ctx.stroke();
+        ctx.restore();
+      }
+      // 红点与刻度：本地 (0,0) 即屏幕 RETICLE 锚点
+      const dotA = clamp((open - 0.55) / 0.35, 0, 1);
+      if (dotA > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = dotA;
+        ctx.strokeStyle = 'rgba(226,92,74,0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-20, 0); ctx.lineTo(-6, 0);
+        ctx.moveTo(6, 0); ctx.lineTo(20, 0);
+        ctx.moveTo(0, -20); ctx.lineTo(0, -6);
+        ctx.moveTo(0, 6); ctx.lineTo(0, 20);
+        ctx.stroke();
+        const dg = ctx.createRadialGradient(0, 0, 0.5, 0, 0, 12);
+        dg.addColorStop(0, 'rgba(255,120,92,0.75)');
+        dg.addColorStop(1, 'rgba(255,90,70,0)');
+        ctx.fillStyle = dg;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#ffe3d4';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.4, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#ff5f45';
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.5, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+      // 翻盖镜盖：闭合时向中心盖住镜片，打开时绕外侧铰链翻开
+      const capAng = open * 2.2;
+      const drawCap = side => {
+        ctx.save();
+        ctx.translate(side * 62, 0);
+        ctx.rotate(side * capAng);
+        const capGrad = ctx.createLinearGradient(0, -58, 0, 58);
+        capGrad.addColorStop(0, '#2f3631');
+        capGrad.addColorStop(1, '#171c19');
+        ctx.fillStyle = capGrad;
+        roundRectPath(ctx, side > 0 ? -62 : 0, -58, 62, 116, 10);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(5,8,7,0.8)';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(9,12,11,0.5)';
+        roundRectPath(ctx, side > 0 ? -54 : 8, -48, 46, 96, 7);
+        ctx.fill();
+        ctx.fillStyle = '#0c100e';
+        ctx.beginPath();
+        ctx.arc(0, -50, 4.2, 0, TAU);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(0, 50, 4.2, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      };
+      drawCap(-1);
+      drawCap(1);
+      ctx.restore();
+
+      // ADS 枪口火光
+      if (this.muzzleT > 0) {
+        const k = clamp(this.muzzleT / 0.09, 0, 1);
+        const fx = rx + swayX;
+        const fy = ry + 26 + rec * 12 + introY;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(fx, fy, 2, fx, fy, 120 * k);
+        g.addColorStop(0, 'rgba(255,246,214,0.85)');
+        g.addColorStop(0.3, 'rgba(240,190,110,0.45)');
+        g.addColorStop(1, 'rgba(255,150,60,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 120 * k, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        ctx.globalAlpha = k;
+        ctx.fillStyle = '#ffe9b0';
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const ang = i * TAU / 10 + 0.25;
+          const len = (i % 2 === 0 ? 34 : 15) * k;
+          const px = fx + Math.cos(ang) * len * 1.2;
+          const py = fy + Math.sin(ang) * len * 0.8;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
         ctx.fill();
         ctx.restore();
       }
@@ -5217,6 +5773,8 @@
 
     _drawCrosshair(session) {
       const ctx = this.ctx;
+      // 举枪开镜时由红点镜中心接管准星，不叠加腰射准星
+      if (this.adsLevel > 0.5) return;
       const cx = VIEW_W / 2;
       const cy = VIEW_H / 2;
       const P = this.colors;

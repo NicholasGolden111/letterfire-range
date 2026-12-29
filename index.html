@@ -3760,7 +3760,8 @@
         this._spawnBurst(info.chestX, info.chestY, size, color, data.cause);
         this._addCorpse(data, info);
         this._pushEffect({
-          kind: 'float', x: info.chestX, y: clamp(info.topY - 30, 130, 560), t: 0, ttl: 0.85,
+          // 浮字放在胸口下方区域，避免与头顶字母牌重叠影响下一名同位置敌人
+          kind: 'float', x: info.chestX, y: clamp(info.chestY + 10, 150, 610), t: 0, ttl: 0.85,
           text: '+' + data.gained,
           sub: (data.cause === 'typing' && data.combo >= 2) ? data.combo + ' 连击' : '',
           color: data.cause === 'typing' ? this.colors.amber : color
@@ -4446,7 +4447,8 @@
         cx, floorY, baseY, unit, h, w, topY,
         chestY: baseY - h * 0.64,
         badgeX: clamp(cx, 48, VIEW_W - 48),
-        badgeY: clamp(topY - Math.max(22, unit * 0.11), 96, 562),
+        // 字母牌外圈与头顶留出固定间距，避免贴近甚至压住头部
+        badgeY: clamp(topY - clamp(unit * 0.1, 20, 28) * 1.34 - 22, 96, 562),
         walkPhase, stride, moving, aiming, aimProg, recoil, shoulderW,
         gun: { x: gx, y: gy, angle: gAng, scaleX: gScale, len: gunLen, muzzle, fore, grip },
         muzzleX: cx + muzzle.x * h,
@@ -4676,7 +4678,7 @@
       ctx.ellipse(pr.sx + c.dir * h * 0.3, floorY, w * 0.95, Math.max(3, unit * 0.028), 0, 0, TAU);
       ctx.fill();
       ctx.restore();
-      // 倒地人形（本地单位与站立敌人一致，绕脚底旋转躺倒并贴近地面）
+      // 倒地火柴人（本地单位与站立敌人一致，绕脚底旋转躺倒并贴近地面）
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(pr.sx, floorY - unit * 0.045);
@@ -4684,70 +4686,60 @@
       ctx.scale(h * 0.94, h * 0.94);
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
-      const armor = c.type === 'bulwark' ? '#394136' : (c.type === 'swift' ? '#2e3833' : '#323a34');
-      // 双腿
-      ctx.strokeStyle = '#1a201c';
-      ctx.lineWidth = 0.08;
+      const def = ENEMY_TYPES[c.type] || ENEMY_TYPES.normal;
+      const lw = c.type === 'bulwark' ? 0.056 : (c.type === 'swift' ? 0.04 : 0.046);
+      const bone = 'rgba(210,216,204,0.9)';
+      ctx.strokeStyle = 'rgba(8,12,10,0.9)';
+      ctx.lineWidth = lw * 1.5;
       ctx.beginPath();
-      ctx.moveTo(-0.07, -0.02);
-      ctx.lineTo(-0.075, -0.42);
-      ctx.moveTo(0.07, -0.02);
-      ctx.lineTo(0.08, -0.42);
+      ctx.moveTo(0, -0.78); ctx.lineTo(0, -0.44);
+      ctx.moveTo(-0.075, -0.02); ctx.lineTo(-0.075, -0.44);
+      ctx.moveTo(0.08, -0.02); ctx.lineTo(0.08, -0.44);
+      ctx.moveTo(-0.11, -0.76); ctx.lineTo(-0.3, -0.55);
+      ctx.moveTo(0.11, -0.76); ctx.lineTo(0.27, -0.52);
       ctx.stroke();
-      ctx.fillStyle = '#141915';
+      ctx.strokeStyle = bone;
+      ctx.lineWidth = lw;
       ctx.beginPath();
-      ctx.ellipse(-0.075, -0.01, 0.05, 0.028, 0, 0, TAU);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(0.08, -0.01, 0.05, 0.028, 0, 0, TAU);
-      ctx.fill();
-      // 躯干护甲
-      ctx.fillStyle = armor;
-      roundRectPath(ctx, -0.16, -0.78, 0.32, 0.4, 0.065);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-      ctx.lineWidth = 0.02;
+      ctx.moveTo(0, -0.78); ctx.lineTo(0, -0.44);
+      ctx.moveTo(-0.075, -0.02); ctx.lineTo(-0.075, -0.44);
+      ctx.moveTo(0.08, -0.02); ctx.lineTo(0.08, -0.44);
+      ctx.moveTo(-0.11, -0.76); ctx.lineTo(-0.3, -0.55);
+      ctx.moveTo(0.11, -0.76); ctx.lineTo(0.27, -0.52);
       ctx.stroke();
-      // 胸甲识别条与弹匣袋
-      ctx.fillStyle = 'rgba(214,222,200,0.22)';
-      ctx.fillRect(-0.105, -0.68, 0.21, 0.05);
-      ctx.fillStyle = 'rgba(12,16,13,0.6)';
-      for (let k = -1; k <= 1; k++) ctx.fillRect(k * 0.075 - 0.022, -0.57, 0.044, 0.085);
-      // 手臂
-      ctx.strokeStyle = '#1a201c';
-      ctx.lineWidth = 0.07;
+      // 火柴人头与阵营色目镜
+      ctx.fillStyle = 'rgba(8,12,10,0.5)';
       ctx.beginPath();
-      ctx.moveTo(-0.15, -0.72);
-      ctx.lineTo(-0.3, -0.55);
-      ctx.moveTo(0.15, -0.72);
-      ctx.lineTo(0.27, -0.52);
-      ctx.stroke();
-      // 头盔
-      ctx.fillStyle = '#242b25';
-      ctx.beginPath();
-      ctx.arc(0, -0.9, 0.13, 0, TAU);
+      ctx.arc(0, -0.875, 0.098, 0, TAU);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-      ctx.lineWidth = 0.016;
+      ctx.strokeStyle = 'rgba(8,12,10,0.9)';
+      ctx.lineWidth = lw * 1.5;
       ctx.stroke();
-      ctx.fillStyle = 'rgba(196,210,198,0.24)';
+      ctx.strokeStyle = bone;
+      ctx.lineWidth = lw;
       ctx.beginPath();
-      ctx.arc(-0.03, -0.93, 0.065, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(8,12,10,0.8)';
-      roundRectPath(ctx, -0.085, -0.93, 0.17, 0.05, 0.02);
-      ctx.fill();
-      // 掉落的卡宾枪
-      ctx.strokeStyle = '#1d2421';
-      ctx.lineWidth = 0.05;
-      ctx.beginPath();
-      ctx.moveTo(0.28, -0.04);
-      ctx.lineTo(0.66, -0.18);
+      ctx.arc(0, -0.875, 0.098, 0, TAU);
       ctx.stroke();
-      ctx.fillStyle = '#343c37';
-      ctx.fillRect(0.31, -0.11, 0.13, 0.11);
-      ctx.fillStyle = '#202724';
-      ctx.fillRect(0.28, -0.04, 0.07, 0.09);
+      ctx.strokeStyle = def.color;
+      ctx.lineWidth = lw * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(-0.055, -0.88); ctx.lineTo(0.055, -0.88);
+      ctx.stroke();
+      // 掉落的步枪
+      ctx.strokeStyle = '#1a201d';
+      ctx.lineWidth = 0.042;
+      ctx.beginPath();
+      ctx.moveTo(0.26, -0.04);
+      ctx.lineTo(0.64, -0.18);
+      ctx.stroke();
+      ctx.strokeStyle = '#c2c9bf';
+      ctx.lineWidth = 0.025;
+      ctx.beginPath();
+      ctx.moveTo(0.28, -0.05);
+      ctx.lineTo(0.62, -0.175);
+      ctx.stroke();
+      ctx.fillStyle = def.color;
+      ctx.fillRect(0.35, -0.13, 0.05, 0.025);
       // 灼烧余烬
       if (c.tint === 'flame' && c.t < 1.4) {
         ctx.fillStyle = 'rgba(255,150,70,' + (0.7 * (1 - c.t / 1.4)).toFixed(3) + ')';
@@ -4760,7 +4752,7 @@
       ctx.restore();
     }
 
-    // 原创持枪人形训练人偶：头、躯干、双腿、双臂与步枪全部用 Canvas 几何路径绘制
+    // 原创持枪火柴人敌人：简洁线条与阵营色点缀，保持与瞄准、开火、缚网一致的几何锚点
     _drawEnemyBody(b) {
       const ctx = this.ctx;
       const e = b.e;
@@ -4768,398 +4760,185 @@
       const lay = this._enemyLayout(b);
       const flash = e.hurtT > 0 ? clamp(e.hurtT / 0.28, 0, 1) : 0;
       const col = e.inFlame ? '#ff9a4a' : def.color;
-      const stroke = flash > 0.35 ? '#ffffff' : col;
       const type = e.type;
+      const sw = lay.shoulderW;
 
       // 地面阴影
       ctx.save();
       ctx.globalAlpha = 0.34;
       ctx.fillStyle = '#000';
       ctx.beginPath();
-      ctx.ellipse(lay.cx, lay.floorY, lay.w * 0.48, Math.max(5, lay.h * 0.07), 0, 0, TAU);
+      ctx.ellipse(lay.cx, lay.floorY, lay.w * 0.44, Math.max(4, lay.h * 0.055), 0, 0, TAU);
       ctx.fill();
       ctx.restore();
 
       ctx.save();
       ctx.translate(lay.cx, lay.baseY);
-      if (e.stunT > 0) ctx.rotate(Math.sin(this.time * 26 + e.id) * 0.035);
+      if (e.stunT > 0) ctx.rotate(Math.sin(this.time * 24 + e.id) * 0.04);
       ctx.scale(lay.h, lay.h);
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
 
-      const tColor = hexToRgba(stroke, 0.38);
-      const tDim = hexToRgba(stroke, 0.18);
-      const armorDark = flash > 0.35 ? 'rgba(255,255,255,0.72)' : '#1b211e';
-      const armorMid = flash > 0.35 ? 'rgba(255,255,255,0.84)' : '#2b332c';
-      const armorLight = flash > 0.35 ? '#ffffff' : '#414a3e';
-      const glove = '#222621';
-      const stride = lay.stride;
-      const sw = lay.shoulderW;
-      const grad = (x0, y0, x1, y1, stops) => {
-        const g = ctx.createLinearGradient(x0, y0, x1, y1);
-        for (const [o, c] of stops) g.addColorStop(o, c);
-        return g;
-      };
-
-      // 双腿：行走时交替抬脚，站立/瞄准时双脚分开站稳
-      const stance = lay.aiming ? 0.022 : 0;
-      const legStroke = (side, lift, swing) => {
-        const hipX = side * 0.075;
-        const footX = side * (0.10 + stance + (type === 'bulwark' ? 0.018 : 0)) + swing * 0.03;
-        const footY = -lift;
-        const kneeX = side * (0.095 + stance * 0.5);
-        const kneeY = -0.22 - lift * 0.4;
-        ctx.strokeStyle = 'rgba(8,11,10,0.9)';
-        ctx.lineWidth = 0.078;
+      const lw = type === 'bulwark' ? 0.056 : (type === 'swift' ? 0.04 : 0.046);
+      const ink = flash > 0.35 ? '#ffffff' : 'rgba(10,15,13,0.92)';
+      const bone = flash > 0.35 ? '#ffffff' : 'rgba(214,220,208,0.92)';
+      const drawStick = (path, width, color) => {
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = width * 1.55;
         ctx.beginPath();
-        ctx.moveTo(hipX, -0.44); ctx.lineTo(kneeX, kneeY); ctx.lineTo(footX, footY - 0.03);
+        path();
         ctx.stroke();
-        ctx.strokeStyle = grad(hipX - 0.04, -0.44, hipX + 0.04, 0, [[0, armorLight], [0.52, armorMid], [1, armorDark]]);
-        ctx.lineWidth = 0.06;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
         ctx.beginPath();
-        ctx.moveTo(hipX, -0.44); ctx.lineTo(kneeX, kneeY); ctx.lineTo(footX, footY - 0.03);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(0,0,0,0.32)';
-        ctx.lineWidth = 0.008;
-        ctx.beginPath();
-        ctx.moveTo(hipX, -0.34); ctx.lineTo(kneeX, kneeY - 0.04);
-        ctx.stroke();
-        ctx.fillStyle = '#141915';
-        ctx.strokeStyle = tDim;
-        ctx.lineWidth = 0.01;
-        ctx.beginPath();
-        ctx.ellipse(footX + side * 0.018, footY - 0.012, 0.058, 0.034, 0, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(0,0,0,0.4)';
-        ctx.fillRect(footX + side * 0.018 - 0.055, footY - 0.004, 0.11, 0.014);
-        ctx.fillStyle = grad(kneeX - 0.03, kneeY - 0.03, kneeX + 0.03, kneeY + 0.03, [[0, armorLight], [1, armorDark]]);
-        ctx.strokeStyle = 'rgba(0,0,0,0.42)';
-        ctx.lineWidth = 0.008;
-        ctx.beginPath();
-        ctx.ellipse(kneeX, kneeY, 0.032, 0.036, 0, 0, TAU);
-        ctx.fill();
+        path();
         ctx.stroke();
       };
-      const leftLift = lay.moving ? Math.max(0, stride) * 0.055 : 0;
-      const rightLift = lay.moving ? Math.max(0, -stride) * 0.055 : 0;
-      legStroke(-1, leftLift, lay.moving ? stride : 0);
-      legStroke(1, rightLift, lay.moving ? -stride : 0);
 
-      // 髋部护甲与腰带
-      ctx.fillStyle = '#0f1c24';
-      ctx.strokeStyle = tDim;
-      ctx.lineWidth = 0.014;
-      roundRectPath(ctx, -0.13, -0.49, 0.26, 0.085, 0.03);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = hexToRgba(stroke, 0.82);
-      ctx.fillRect(-0.035, -0.475, 0.07, 0.03);
+      // 双腿：行走时交替迈步
+      const legSwing = lay.moving ? lay.stride * 0.055 : 0;
+      const leftLift = lay.moving ? Math.max(0, lay.stride) * 0.045 : 0;
+      const rightLift = lay.moving ? Math.max(0, -lay.stride) * 0.045 : 0;
+      const drawLeg = (side, lift) => {
+        const kneeX = side * 0.075 + side * legSwing * 0.35;
+        const kneeY = -0.22 - lift * 0.45;
+        const footX = side * 0.115 + side * legSwing;
+        const footY = -0.015 - lift;
+        drawStick(() => {
+          ctx.moveTo(0, -0.44);
+          ctx.lineTo(kneeX, kneeY);
+          ctx.lineTo(footX, footY);
+        }, lw, bone);
+        ctx.strokeStyle = bone;
+        ctx.lineWidth = lw * 0.82;
+        ctx.beginPath();
+        ctx.moveTo(footX - 0.03, footY);
+        ctx.lineTo(footX + 0.048, footY);
+        ctx.stroke();
+      };
+      drawLeg(-1, leftLift);
+      drawLeg(1, rightLift);
 
-      // 躯干护甲
-      ctx.fillStyle = grad(-sw, -0.82, sw, -0.45, [[0, armorLight], [0.5, armorMid], [1, armorDark]]);
-      ctx.strokeStyle = 'rgba(6,9,8,0.72)';
-      ctx.lineWidth = 0.012;
+      // 躯干直线 + 肩横杆 + 阵营识别色
+      drawStick(() => {
+        ctx.moveTo(0, -0.78);
+        ctx.lineTo(0, -0.44);
+      }, lw * 1.1, bone);
+      ctx.strokeStyle = bone;
+      ctx.lineWidth = lw * 0.9;
       ctx.beginPath();
-      ctx.moveTo(-sw * 0.86, -0.82);
-      ctx.lineTo(sw * 0.86, -0.82);
-      ctx.lineTo(sw, -0.68);
-      ctx.lineTo(sw * 0.62, -0.45);
-      ctx.lineTo(-sw * 0.62, -0.45);
-      ctx.lineTo(-sw, -0.68);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(-sw * 0.72, -0.76);
+      ctx.lineTo(sw * 0.72, -0.76);
       ctx.stroke();
-      // 胸甲板与战术背心织带
-      ctx.fillStyle = grad(-sw * 0.6, -0.79, sw * 0.6, -0.52, [[0, armorLight], [0.55, armorMid], [1, armorDark]]);
-      ctx.strokeStyle = 'rgba(8,11,10,0.65)';
-      ctx.lineWidth = 0.01;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw * 0.85;
       ctx.beginPath();
-      ctx.moveTo(-sw * 0.56, -0.79);
-      ctx.lineTo(sw * 0.56, -0.79);
-      ctx.lineTo(sw * 0.68, -0.66);
-      ctx.lineTo(sw * 0.34, -0.52);
-      ctx.lineTo(-sw * 0.34, -0.52);
-      ctx.lineTo(-sw * 0.68, -0.66);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(-sw * 0.42, -0.65);
+      ctx.lineTo(sw * 0.42, -0.65);
       ctx.stroke();
-      // 胸口识别条
-      ctx.fillStyle = hexToRgba(stroke, 0.86);
-      ctx.fillRect(-sw * 0.24, -0.72, sw * 0.48, 0.045);
       if (type === 'bulwark') {
-        ctx.fillStyle = 'rgba(230,238,236,0.16)';
-        ctx.fillRect(-sw * 0.5, -0.62, sw, 0.045);
-        ctx.fillStyle = hexToRgba(stroke, 0.65);
-        ctx.fillRect(-sw * 0.6, -0.57, sw * 0.3, 0.035);
-        ctx.fillRect(sw * 0.3, -0.57, sw * 0.3, 0.035);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = lw * 0.7;
+        ctx.beginPath();
+        ctx.moveTo(-sw * 0.55, -0.7);
+        ctx.lineTo(sw * 0.55, -0.52);
+        ctx.stroke();
       } else if (type === 'swift') {
-        ctx.strokeStyle = hexToRgba(stroke, 0.7);
-        ctx.lineWidth = 0.035;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = lw * 0.6;
         ctx.beginPath();
-        ctx.moveTo(-sw * 0.52, -0.8);
-        ctx.lineTo(sw * 0.42, -0.52);
+        ctx.moveTo(-sw * 0.5, -0.54);
+        ctx.lineTo(sw * 0.5, -0.7);
         ctx.stroke();
-        ctx.fillStyle = '#0e1a21';
-        roundRectPath(ctx, -sw * 0.35, -0.62, sw * 0.3, 0.08, 0.015);
-        ctx.fill();
       }
 
-      // 战术背心 MOLLE 织带、弹匣袋与通讯器
-      ctx.strokeStyle = 'rgba(10,13,11,0.5)';
-      ctx.lineWidth = 0.006;
-      for (let k = 0; k < 3; k++) {
-        const yy = -0.61 + k * 0.025;
-        ctx.beginPath();
-        ctx.moveTo(-sw * 0.46, yy);
-        ctx.lineTo(sw * 0.46, yy);
-        ctx.stroke();
-      }
-      for (let k = -1; k <= 1; k++) {
-        const px = k * sw * 0.32 - 0.022;
-        ctx.fillStyle = grad(px, -0.59, px + 0.044, -0.49, [[0, armorMid], [1, '#161b17']]);
-        ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-        ctx.lineWidth = 0.007;
-        ctx.fillRect(px, -0.59, 0.044, 0.085);
-        ctx.strokeRect(px, -0.59, 0.044, 0.085);
-        ctx.fillStyle = 'rgba(210,214,196,0.16)';
-        ctx.fillRect(px + 0.006, -0.584, 0.032, 0.008);
-      }
-      ctx.fillStyle = '#141a17';
-      ctx.fillRect(-sw - 0.03, -0.73, 0.032, 0.075);
-      ctx.strokeStyle = hexToRgba(stroke, 0.4);
-      ctx.lineWidth = 0.006;
+      // 头部：空心火柴人圆头 + 阵营色目镜横条
+      const headR = type === 'bulwark' ? 0.115 : 0.098;
+      ctx.fillStyle = 'rgba(8,12,10,0.55)';
       ctx.beginPath();
-      ctx.moveTo(-sw - 0.014, -0.73);
-      ctx.lineTo(-sw - 0.055, -0.84);
+      ctx.arc(0, -0.875, headR, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = lw * 1.55;
+      ctx.beginPath();
+      ctx.arc(0, -0.875, headR, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = bone;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.arc(0, -0.875, headR, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw * 0.75;
+      ctx.beginPath();
+      ctx.moveTo(-headR * 0.58, -0.88);
+      ctx.lineTo(headR * 0.58, -0.88);
       ctx.stroke();
 
-      // 肩甲
-      ctx.fillStyle = grad(-sw - 0.09, -0.85, -sw + 0.09, -0.7, [[0, armorLight], [1, armorDark]]);
-      ctx.strokeStyle = tColor;
-      ctx.lineWidth = 0.015;
-      const padR = type === 'bulwark' ? 0.105 : (type === 'swift' ? 0.072 : 0.086);
-      ctx.beginPath();
-      ctx.ellipse(-sw, -0.78, padR, padR * 0.86, -0.25, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(sw, -0.78, padR, padR * 0.86, 0.25, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      if (type === 'bulwark') {
-        ctx.fillStyle = 'rgba(255,255,255,0.14)';
-        ctx.beginPath();
-        ctx.ellipse(-sw - 0.01, -0.8, padR * 0.55, padR * 0.42, -0.25, 0, TAU);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.ellipse(sw + 0.01, -0.8, padR * 0.55, padR * 0.42, 0.25, 0, TAU);
-        ctx.fill();
-      }
-
-      // 颈部与头盔
-      ctx.fillStyle = '#101512';
-      ctx.fillRect(-0.04, -0.88, 0.08, 0.06);
-      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-      ctx.lineWidth = 0.008;
-      ctx.beginPath();
-      ctx.moveTo(-0.085, -0.92);
-      ctx.quadraticCurveTo(0, -0.86, 0.085, -0.92);
-      ctx.stroke();
-      ctx.fillStyle = grad(-0.1, -1.02, 0.1, -0.87, [[0, armorLight], [0.55, armorMid], [1, armorDark]]);
-      ctx.strokeStyle = 'rgba(6,9,8,0.78)';
-      ctx.lineWidth = 0.011;
-      ctx.beginPath();
-      ctx.moveTo(-0.085, -0.9);
-      ctx.lineTo(-0.095, -0.97);
-      ctx.lineTo(-0.05, -1.02);
-      ctx.lineTo(0.05, -1.02);
-      ctx.lineTo(0.095, -0.97);
-      ctx.lineTo(0.085, -0.9);
-      ctx.lineTo(0.045, -0.87);
-      ctx.lineTo(-0.045, -0.87);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // 头盔护耳与导轨
-      ctx.fillStyle = '#171d19';
-      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-      ctx.lineWidth = 0.007;
-      ctx.beginPath();
-      ctx.ellipse(-0.092, -0.94, 0.018, 0.032, -0.1, 0, TAU);
-      ctx.fill(); ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(0.092, -0.94, 0.018, 0.032, 0.1, 0, TAU);
-      ctx.fill(); ctx.stroke();
-      // 面罩与发光目镜（保持机械人偶感，不画真人面部）
-      ctx.fillStyle = '#071015';
-      roundRectPath(ctx, -0.068, -0.955, 0.136, 0.052, 0.022);
-      ctx.fill();
-      ctx.fillStyle = type === 'bulwark' ? '#ffd166' : hexToRgba(col, 0.95);
-      roundRectPath(ctx, -0.052, -0.946, 0.104, 0.024, 0.011);
-      ctx.fill();
-      ctx.fillStyle = flash > 0.35 ? '#ff7b7b' : '#fff1c9';
-      ctx.beginPath();
-      ctx.arc(-0.022, -0.934, 0.008, 0, TAU);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(0.022, -0.934, 0.008, 0, TAU);
-      ctx.fill();
-      if (type === 'swift') {
-        ctx.strokeStyle = tColor;
-        ctx.lineWidth = 0.016;
-        ctx.beginPath();
-        ctx.arc(0.028, -0.965, 0.03, -0.8, 0.8);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(0.06, -0.99);
-        ctx.lineTo(0.075, -1.075);
-        ctx.stroke();
-      } else if (type === 'bulwark') {
-        ctx.fillStyle = armorLight;
-        ctx.strokeStyle = tDim;
-        ctx.lineWidth = 0.012;
-        ctx.beginPath();
-        ctx.moveTo(-0.07, -1.0);
-        ctx.lineTo(0, -1.065);
-        ctx.lineTo(0.07, -1.0);
-        ctx.lineTo(0.05, -0.98);
-        ctx.lineTo(-0.05, -0.98);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = hexToRgba(stroke, 0.72);
-        ctx.fillRect(-0.014, -1.025, 0.028, 0.05);
-      }
-
-      // 持枪双臂
+      // 持枪双臂：肩、肘、握把与护木
       const gun = lay.gun;
-      const shoulderR = { x: sw, y: -0.8 };
-      const shoulderL = { x: -sw, y: -0.8 };
+      const shoulderR = { x: 0.045, y: -0.75 };
+      const shoulderL = { x: -0.045, y: -0.75 };
       const gripHand = gun.grip;
       const foreHand = gun.fore;
-      const elbowR = { x: sw + 0.035, y: lay.aiming ? -0.63 : -0.62 };
-      const elbowL = { x: -sw - 0.02, y: lay.aiming ? -0.61 : -0.58 };
-      const drawArm = (shoulder, elbow, hand) => {
-        ctx.strokeStyle = 'rgba(8,11,10,0.9)';
-        ctx.lineWidth = 0.086;
+      const elbowR = { x: 0.13, y: lay.aiming ? -0.63 : -0.6 };
+      const elbowL = { x: -0.13, y: lay.aiming ? -0.62 : -0.58 };
+      drawStick(() => {
+        ctx.moveTo(shoulderR.x, shoulderR.y);
+        ctx.lineTo(elbowR.x, elbowR.y);
+        ctx.lineTo(gripHand.x, gripHand.y);
+      }, lw * 0.92, bone);
+      drawStick(() => {
+        ctx.moveTo(shoulderL.x, shoulderL.y);
+        ctx.lineTo(elbowL.x, elbowL.y);
+        ctx.lineTo(foreHand.x, foreHand.y);
+      }, lw * 0.92, bone);
+      ctx.fillStyle = col;
+      for (const hand of [gripHand, foreHand]) {
         ctx.beginPath();
-        ctx.moveTo(shoulder.x, shoulder.y);
-        ctx.lineTo(elbow.x, elbow.y);
-        ctx.lineTo(hand.x, hand.y);
-        ctx.stroke();
-        ctx.strokeStyle = grad(shoulder.x - 0.05, shoulder.y, hand.x + 0.05, hand.y, [[0, armorLight], [0.5, armorMid], [1, armorDark]]);
-        ctx.lineWidth = 0.068;
-        ctx.beginPath();
-        ctx.moveTo(shoulder.x, shoulder.y);
-        ctx.lineTo(elbow.x, elbow.y);
-        ctx.lineTo(hand.x, hand.y);
-        ctx.stroke();
-        ctx.fillStyle = '#191e1a';
-        ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-        ctx.lineWidth = 0.008;
-        ctx.beginPath();
-        ctx.ellipse(elbow.x, elbow.y, 0.036, 0.03, 0, 0, TAU);
-        ctx.fill(); ctx.stroke();
-      };
-      drawArm(shoulderR, elbowR, gripHand);
-      drawArm(shoulderL, elbowL, foreHand);
+        ctx.arc(hand.x, hand.y, lw * 0.45, 0, TAU);
+        ctx.fill();
+      }
 
-      // 步枪：枪托在原点，+x 指向枪口；瞄准时横向压缩形成正对镜头的透视
+      // 步枪：沿 lay.gun 局部坐标绘制，枪口与 lay.muzzle 对齐
       ctx.save();
       ctx.translate(gun.x, gun.y);
       ctx.rotate(gun.angle);
       ctx.scale(gun.scaleX, 1);
       const gs = gun.len / 0.5;
       ctx.scale(gs, gs);
-      // 枪托
-      ctx.fillStyle = '#12222b';
-      ctx.strokeStyle = tDim;
-      ctx.lineWidth = 0.02;
+      ctx.strokeStyle = 'rgba(8,11,10,0.9)';
+      ctx.lineWidth = 0.048;
       ctx.beginPath();
-      ctx.moveTo(0, -0.032);
-      ctx.lineTo(0.065, -0.036);
-      ctx.lineTo(0.13, -0.03);
-      ctx.lineTo(0.13, 0.03);
-      ctx.lineTo(0.06, 0.034);
-      ctx.lineTo(0, 0.05);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0.56, 0);
       ctx.stroke();
-      // 机匣
-      ctx.fillStyle = armorMid;
-      ctx.strokeStyle = tColor;
-      ctx.lineWidth = 0.016;
-      roundRectPath(ctx, 0.115, -0.048, 0.17, 0.086, 0.018);
-      ctx.fill();
-      ctx.stroke();
-      // 弧形弹匣
-      ctx.fillStyle = '#0c181e';
-      ctx.strokeStyle = tDim;
-      ctx.lineWidth = 0.014;
+      ctx.strokeStyle = '#c8cfc4';
+      ctx.lineWidth = 0.03;
       ctx.beginPath();
-      ctx.moveTo(0.185, 0.036);
-      ctx.lineTo(0.242, 0.036);
-      ctx.lineTo(0.268, 0.11);
-      ctx.lineTo(0.236, 0.15);
-      ctx.lineTo(0.2, 0.142);
-      ctx.lineTo(0.176, 0.088);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(0.02, 0);
+      ctx.lineTo(0.56, 0);
       ctx.stroke();
-      // 握把
-      ctx.fillStyle = '#101d24';
-      ctx.strokeStyle = tDim;
-      ctx.lineWidth = 0.012;
-      ctx.beginPath();
-      ctx.moveTo(0.128, 0.036);
-      ctx.lineTo(0.165, 0.036);
-      ctx.lineTo(0.178, 0.1);
-      ctx.lineTo(0.145, 0.108);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // 护木
-      ctx.fillStyle = '#1e3440';
-      ctx.strokeStyle = tDim;
-      ctx.lineWidth = 0.014;
-      roundRectPath(ctx, 0.28, -0.034, 0.13, 0.058, 0.012);
-      ctx.fill();
-      ctx.stroke();
-      // 散热孔
-      ctx.fillStyle = '#050c11';
-      ctx.fillRect(0.3, -0.012, 0.022, 0.018);
-      ctx.fillRect(0.332, -0.012, 0.022, 0.018);
-      ctx.fillRect(0.364, -0.012, 0.022, 0.018);
-      // 枪管与制退器
-      ctx.fillStyle = '#0b161c';
-      ctx.fillRect(0.41, -0.015, 0.095, 0.03);
-      ctx.fillStyle = armorLight;
-      roundRectPath(ctx, 0.485, -0.028, 0.045, 0.056, 0.01);
-      ctx.fill();
-      // 顶部导轨与瞄具
-      ctx.fillStyle = '#0f1c24';
-      ctx.fillRect(0.145, -0.065, 0.11, 0.024);
-      ctx.fillStyle = hexToRgba(col, 0.85);
-      ctx.fillRect(0.4, -0.04, 0.014, 0.026);
-      ctx.fillRect(0.16, -0.022, 0.07, 0.014);
-      // 开火枪口火光（随枪管朝向）
+      ctx.fillStyle = '#202824';
+      ctx.fillRect(0, -0.026, 0.115, 0.052);
+      ctx.fillRect(0.185, 0.02, 0.036, 0.09);
+      ctx.fillStyle = col;
+      ctx.fillRect(0.215, -0.04, 0.06, 0.016);
       if (lay.recoil > 0.01) {
         const rk = clamp(lay.recoil, 0, 1);
         const mx = 0.565;
-        ctx.fillStyle = 'rgba(255,200,100,0.28)';
+        ctx.fillStyle = 'rgba(255,200,100,0.3)';
         ctx.beginPath();
-        ctx.arc(mx + 0.02, 0, 0.055 * (0.6 + rk * 0.6), 0, TAU);
+        ctx.arc(mx + 0.03, 0, 0.07 * (0.6 + rk * 0.6), 0, TAU);
         ctx.fill();
         ctx.fillStyle = '#ffcf6e';
         ctx.beginPath();
-        for (let i = 0; i < 8; i++) {
-          const ang = i * TAU / 8 + 0.25;
-          const len = (i % 2 === 0 ? 0.095 : 0.045) * (0.65 + rk * 0.45);
+        for (let k = 0; k < 8; k++) {
+          const ang = k * TAU / 8 + 0.25;
+          const len = (k % 2 === 0 ? 0.11 : 0.05) * (0.65 + rk * 0.45);
           const px = mx + Math.cos(ang) * len;
           const py = Math.sin(ang) * len * 0.72;
-          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         }
         ctx.closePath();
         ctx.fill();
@@ -5169,8 +4948,7 @@
         ctx.fill();
       }
       ctx.restore();
-
-      // 瞄准时在枪口处叠加醒目的大号枪口圈，强化“正对镜头瞄准”
+      // 瞄准时正对镜头的枪口圈
       if (lay.aiming) {
         const mz = gun.muzzle;
         ctx.strokeStyle = 'rgba(5,12,17,0.85)';
@@ -5178,7 +4956,7 @@
         ctx.beginPath();
         ctx.arc(mz.x, mz.y, 0.042, 0, TAU);
         ctx.stroke();
-        ctx.strokeStyle = lay.recoil > 0.05 ? '#fff3c4' : hexToRgba(stroke, 0.92);
+        ctx.strokeStyle = lay.recoil > 0.05 ? '#fff3c4' : hexToRgba(col, 0.92);
         ctx.lineWidth = 0.022;
         ctx.beginPath();
         ctx.arc(mz.x, mz.y, 0.042, 0, TAU);
@@ -5188,26 +4966,6 @@
         ctx.arc(mz.x, mz.y, 0.024, 0, TAU);
         ctx.fill();
       }
-
-      // 持枪手套
-      ctx.fillStyle = glove;
-      ctx.strokeStyle = 'rgba(210,230,228,0.36)';
-      ctx.lineWidth = 0.013;
-      ctx.beginPath();
-      ctx.arc(gripHand.x, gripHand.y, 0.044, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(foreHand.x, foreHand.y, 0.046, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = hexToRgba(col, 0.6);
-      ctx.beginPath();
-      ctx.arc(gripHand.x, gripHand.y, 0.016, 0, TAU);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(foreHand.x, foreHand.y, 0.016, 0, TAU);
-      ctx.fill();
 
       // 灼烧余烬
       if (e.inFlame) {
@@ -6490,7 +6248,7 @@
           }
         } else if (e.kind === 'float') {
           const alpha = k < 0.15 ? k / 0.15 : 1 - Math.pow((k - 0.15) / 0.85, 2);
-          const y = e.y - 36 * k;
+          const y = e.y - 20 * k;
           ctx.save();
           ctx.globalAlpha = clamp(alpha, 0, 1);
           ctx.textAlign = 'center';

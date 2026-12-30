@@ -808,6 +808,7 @@
     FLAME_SLOW: 0.25,
     SHIELD_VALUE: 60,
     SHIELD_DURATION: 10.0,
+    HEAL_AMOUNT: 35,
     NET_RADIUS: 8.0,
     NET_DURATION: 5.0,
     BIRD_STRIKES: 3,
@@ -860,16 +861,17 @@
     })
   });
 
-  // 六种原创道具（均为本作自创名称与表现，不沿用任何第三方角色/道具名）
+  // 七种原创道具（均为本作自创名称与表现，不沿用任何第三方角色/道具名）
   const ITEM_TYPES = Object.freeze({
     shock: Object.freeze({ id: 'shock', name: '震荡雷', short: '全范围伤害', color: '#8fd2dc' }),
     blade: Object.freeze({ id: 'blade', name: '扫描刃', short: '锁定最近', color: '#e0bc70' }),
     flame: Object.freeze({ id: 'flame', name: '焰区瓶', short: '持续火区', color: '#e08e58' }),
     shield: Object.freeze({ id: 'shield', name: '护盾发生器', short: '60 护盾', color: '#83c8ae' }),
     net: Object.freeze({ id: 'net', name: '缚网发射器', short: '范围束缚 5 秒', color: '#8fa8d8' }),
-    bird: Object.freeze({ id: 'bird', name: '巡猎隼', short: '连杀至多 3 敌', color: '#c8b0dc' })
+    bird: Object.freeze({ id: 'bird', name: '巡猎隼', short: '连杀至多 3 敌', color: '#c8b0dc' }),
+    heal: Object.freeze({ id: 'heal', name: '战地急救包', short: '回血 35', color: '#a7d189' })
   });
-  const ITEM_ORDER = Object.freeze(['shock', 'blade', 'flame', 'shield', 'net', 'bird']);
+  const ITEM_ORDER = Object.freeze(['shock', 'blade', 'flame', 'shield', 'net', 'bird', 'heal']);
 
   const COLORS = Object.freeze({
     bg: '#080b0c', ink: '#0d1214', text: '#e6e8df', muted: '#9aa59e', dim: '#6c7772',
@@ -1219,6 +1221,12 @@
     birdStrike() {
       this._noise({ dur: 0.14, type: 'highpass', freq: 1500, vol: 0.1, attack: 0.002 });
       this._tone({ freq: 980, endFreq: 320, dur: 0.14, type: 'sawtooth', vol: 0.055, filter: 'bandpass', cutoff: 1400, q: 1.1 });
+    }
+    heal() {
+      // 急救回血：柔和上行和弦与清亮提示音
+      this._tone({ freq: 440, endFreq: 660, dur: 0.2, type: 'sine', vol: 0.075, attack: 0.02 });
+      this._tone({ freq: 660, endFreq: 880, dur: 0.28, type: 'triangle', vol: 0.055, delay: 0.1, attack: 0.02 });
+      this._tone({ freq: 1320, dur: 0.18, type: 'sine', vol: 0.03, delay: 0.24 });
     }
     windup() {
       this._tone({ freq: 300, endFreq: 620, dur: 0.32, type: 'square', vol: 0.035, filter: 'lowpass', cutoff: 1000 });
@@ -1953,7 +1961,7 @@
     }
 
     _grantItem() {
-      // 随机袋：每轮把六种道具洗牌后依次发放，保证每种道具都会在 6 次奖励内出现一次
+      // 随机袋：每轮把七种道具洗牌后依次发放，保证每种道具都会在 7 次奖励内出现一次
       if (!this.itemBag.length) {
         const bag = ITEM_ORDER.slice();
         for (let i = bag.length - 1; i > 0; i--) {
@@ -2038,6 +2046,10 @@
         this.emit('itemDenied', { reason: 'shieldFull', index: idx, type });
         return false;
       }
+      if (type === 'heal' && p.hp >= p.maxHp - 0.001) {
+        this.emit('itemDenied', { reason: 'hpFull', index: idx, type });
+        return false;
+      }
 
       // 确认可用后才扣除库存并进入公共冷却
       this.inventory.splice(idx, 1);
@@ -2112,6 +2124,10 @@
         p.shield = CONFIG.SHIELD_VALUE;
         p.shieldT = CONFIG.SHIELD_DURATION;
         this.emit('shield', { value: CONFIG.SHIELD_VALUE, duration: CONFIG.SHIELD_DURATION });
+      } else if (type === 'heal') {
+        const healed = Math.max(0, Math.min(CONFIG.HEAL_AMOUNT, p.maxHp - p.hp));
+        p.hp = Math.min(p.maxHp, p.hp + CONFIG.HEAL_AMOUNT);
+        this.emit('heal', { amount: healed, hp: p.hp, maxHp: p.maxHp });
       } else if (type === 'net') {
         const r2 = CONFIG.NET_RADIUS * CONFIG.NET_RADIUS;
         const targets = [];
@@ -2557,7 +2573,7 @@
     ctx.closePath();
   }
 
-  // 六种道具的原创几何图标，全部用 Canvas 路径绘制
+  // 七种道具的原创几何图标，全部用 Canvas 路径绘制
   function drawItemIcon(ctx, type, cx, cy, s, color) {
     const lw = Math.max(1.6, s * 0.085);
     ctx.save();
@@ -2688,6 +2704,20 @@
       ctx.beginPath();
       ctx.arc(0, -s * 0.26, s * 0.055, 0, TAU);
       ctx.fill();
+    } else if (type === 'heal') {
+      // 急救包：手提药箱轮廓 + 十字标志
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.22, -s * 0.32);
+      ctx.lineTo(-s * 0.22, -s * 0.45);
+      ctx.lineTo(s * 0.22, -s * 0.45);
+      ctx.lineTo(s * 0.22, -s * 0.32);
+      ctx.stroke();
+      roundRectPath(ctx, -s * 0.46, -s * 0.32, s * 0.92, s * 0.72, s * 0.14);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.fillRect(-s * 0.09, -s * 0.2, s * 0.18, s * 0.48);
+      ctx.fillRect(-s * 0.24, -s * 0.05, s * 0.48, s * 0.18);
     }
     ctx.restore();
   }
@@ -3294,6 +3324,7 @@
       this.hitT = 0;
       this.hurtT = 0;
       this.shieldPulseT = 0;
+      this.healPulseT = 0;
       this.slotPulseT = 0;
       this.hintT = 0;
       this.shake = 0;
@@ -3397,6 +3428,8 @@
         viewPitchPx: +this.viewPitchPx.toFixed(2),
         ads: +pose.ads.toFixed(3),
         sightOpen: +pose.sightOpen.toFixed(3),
+        healPulse: +this.healPulseT.toFixed(3),
+        toasts: this.toasts.map(t => t.text + (t.sub ? ' ' + t.sub : '')),
         reticle: { x: pose.reticle.x, y: pose.reticle.y },
         aimStage: stage,
         aim: a ? {
@@ -3428,6 +3461,7 @@
       this.hitT = 0;
       this.hurtT = 0;
       this.shieldPulseT = 0;
+      this.healPulseT = 0;
       this.slotPulseT = 0;
       this.hintT = 8;
       this.shake = 0;
@@ -3577,7 +3611,16 @@
       } catch (err) {
         grain = null;
       }
-      this._overlays = { vignette, red, shield, warm, grain };
+      // 急救回血：橄榄绿边缘柔光
+      const heal = make(g => {
+        const grad = g.createRadialGradient(W / 2, H / 2, H * 0.34, W / 2, H / 2, H * 0.78);
+        grad.addColorStop(0, 'rgba(130,214,146,0)');
+        grad.addColorStop(0.72, 'rgba(130,214,146,0.16)');
+        grad.addColorStop(1, 'rgba(130,214,146,0.48)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, W, H);
+      });
+      this._overlays = { vignette, red, shield, warm, grain, heal };
       return this._overlays;
     }
 
@@ -3589,6 +3632,7 @@
       this.hitT = Math.max(0, this.hitT - dt);
       this.hurtT = Math.max(0, this.hurtT - dt);
       this.shieldPulseT = Math.max(0, this.shieldPulseT - dt);
+      this.healPulseT = Math.max(0, this.healPulseT - dt);
       this.slotPulseT = Math.max(0, this.slotPulseT - dt);
       this.hintT = Math.max(0, this.hintT - dt);
       this.shake = Math.max(0, this.shake - dt * 28);
@@ -3705,9 +3749,10 @@
         case 'itemDenied': {
           if (data.reason === 'gap') break;
           let text = '';
-          if (data.reason === 'empty') text = '槽位 ' + ((data.index | 0) + 1) + ' 为空';
+          if (data.reason === 'empty') text = '道具数量不足：槽位 ' + ((data.index | 0) + 1) + ' 为空';
           else if (data.reason === 'noTarget') text = '没有活动目标，道具未消耗';
           else if (data.reason === 'shieldFull') text = '护盾已满，道具未消耗';
+          else if (data.reason === 'hpFull') text = '生命值已满，急救包未使用';
           if (text) this._toast(text, '', this.colors.coral, 'deny-' + data.reason + '-' + (data.index | 0), 1.5);
           break;
         }
@@ -3767,6 +3812,11 @@
         case 'shield':
           this.shieldPulseT = 0.65;
           this._toast('护盾发生器启动', '60 护盾 · 持续 10 秒', ITEM_TYPES.shield.color, 'shieldUp', 1.9);
+          break;
+        case 'heal':
+          this.healPulseT = 0.85;
+          this._pushEffect({ kind: 'healSpark', t: 0, ttl: 1.05, color: ITEM_TYPES.heal.color });
+          this._toast('战地急救包生效', '回复 +' + Math.round(data.amount) + ' 生命 · 当前 ' + Math.ceil(data.hp) + ' / ' + data.maxHp, ITEM_TYPES.heal.color, 'healUse', 2.0);
           break;
         case 'hurt':
           this.hurtT = 0.55;
@@ -6270,6 +6320,25 @@
           ctx.fillStyle = '#a894c0';
           ctx.fill();
           ctx.restore();
+        } else if (e.kind === 'healSpark') {
+          const a = clamp(1 - k, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = a * 0.85;
+          ctx.strokeStyle = e.color || ITEM_TYPES.heal.color;
+          ctx.lineCap = 'round';
+          for (let i = 0; i < 10; i++) {
+            const ang = (i / 10) * TAU + 0.3;
+            const r = 170 + (i % 3) * 70 + k * 90;
+            const x = W / 2 + Math.cos(ang) * r;
+            const y = H * 0.58 + Math.sin(ang) * (r * 0.58) - k * 70;
+            const s = 6 * (1 - k * 0.4);
+            ctx.lineWidth = 3.2;
+            ctx.beginPath();
+            ctx.moveTo(x - s, y); ctx.lineTo(x + s, y);
+            ctx.moveTo(x, y - s); ctx.lineTo(x, y + s);
+            ctx.stroke();
+          }
+          ctx.restore();
         } else if (e.kind === 'puff') {
           const r = e.size * (0.45 + k * 1.2);
           ctx.save();
@@ -6613,6 +6682,13 @@
         ctx.save();
         ctx.globalAlpha = clamp(red / 0.52, 0, 1);
         ctx.drawImage(ov.red, 0, 0, W, H);
+        ctx.restore();
+      }
+
+      if (this.healPulseT > 0 && ov.heal) {
+        ctx.save();
+        ctx.globalAlpha = clamp(this.healPulseT / 0.85, 0, 1) * 0.8;
+        ctx.drawImage(ov.heal, 0, 0, W, H);
         ctx.restore();
       }
 
@@ -7602,6 +7678,7 @@
         case 'blade': a.blade(); break;
         case 'flame': a.flame(data.duration); break;
         case 'shield': a.shield(); break;
+        case 'heal': a.heal(); break;
         case 'net': a.net(); break;
         case 'bird': a.bird(); break;
         case 'birdStrike': a.birdStrike(); break;

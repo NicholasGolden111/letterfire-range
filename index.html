@@ -612,7 +612,7 @@
     <div class="hero">
       <p class="kicker">TYPE · AIM · SURVIVE</p>
       <h1 id="gameTitle">打字<span>三角洲</span></h1>
-      <p class="lead">原创「坝体地下廊道」字母射击：按中敌人头顶字母，主角立即举枪开镜并转向目标开火。五分钟、同时最多三个目标、每 15 次击败领取一件道具；每击败 5 个敌人并清空场上余敌，自动前往下一段地下廊道。</p>
+      <p class="lead">原创「坝体地下廊道」字母射击：敌人从前方与左右斜侧环向来袭，按中头顶字母即举枪开镜、转向目标开火并保持该朝向。五分钟、同时最多三个目标、每 15 次击败领取一件道具；每击败 5 个敌人并清空场上余敌，自动前往下一段地下廊道。</p>
     </div>
     <div class="menu-grid">
       <section class="box setup" data-speed-panel>
@@ -792,6 +792,7 @@
     SECTOR_COUNT: 47,
     FOV: 72 * Math.PI / 180,
     TAN_HALF_FOV: Math.tan(36 * Math.PI / 180),
+    SPAWN_ARC: 120 * Math.PI / 180,
     PLAYER_HP: 100,
     COMBO_WINDOW: 3.0,
     COMBO_STEP: 10,
@@ -1607,6 +1608,58 @@
           }
         }
 
+        // 侧向来袭通道：在 ±120° 环向扇区（不含正后方）的侧带地板格中选出生点，
+        // 敌人沿自身方位径向接近，使每段的 5 名敌人来自不同方向
+        const sideCandidates = [];
+        const isOpenPath = (x0, y0, x1, y1, steps) => {
+          for (let k = 0; k <= steps; k++) {
+            const t = k / steps;
+            const gx = Math.floor(x0 + (x1 - x0) * t);
+            const gy = Math.floor(y0 + (y1 - y0) * t);
+            if (gx < 0 || gx >= width || gy < 0 || gy >= height || cells[idx(gx, gy)] !== TILE.FLOOR) return false;
+          }
+          return true;
+        };
+        for (let cx = bayX0; cx <= bayX1; cx++) {
+          for (let cy = 0; cy < height; cy++) {
+            if (cy > 3 && cy < 8) continue;
+            if (cells[idx(cx, cy)] !== TILE.FLOOR) continue;
+            const wx = cx + 0.5;
+            const wy = cy + 0.5;
+            const dx = wx - vantageX;
+            const dy = wy - LANE_CAMERA_Y;
+            const d = Math.hypot(dx, dy);
+            const bearing = Math.atan2(dy, dx);
+            if (d < 2.9 || d > 7.0) continue;
+            if (Math.abs(bearing) < 0.62 || Math.abs(bearing) > 1.95) continue; // 约 35° 至 112°
+            const fireD = FIRE_DEPTH_MIN + rng() * (FIRE_DEPTH_MAX - FIRE_DEPTH_MIN);
+            const fx = vantageX + Math.cos(bearing) * fireD;
+            const fy = LANE_CAMERA_Y + Math.sin(bearing) * fireD;
+            if (!isOpenPath(vantageX, LANE_CAMERA_Y, wx, wy, 8)) continue;
+            if (!isOpenPath(wx, wy, fx, fy, 6)) continue;
+            sideCandidates.push({ wx, wy, fx, fy, d, bearing, side: dy < 0 ? -1 : 1, score: rng() });
+          }
+        }
+        for (const side of [-1, 1]) {
+          const list = sideCandidates.filter(c => c.side === side).sort((a, b) => a.score - b.score);
+          let picked = 0;
+          for (const c of list) {
+            if (picked >= 2) break;
+            if (lanes.some(l => l.side === side && Math.abs(angleDiff(l.bearing, c.bearing)) < 0.38)) continue;
+            const li = lanes.length;
+            lanes.push({
+              index: li, offset: c.wy - LANE_CAMERA_Y, y: c.fy, bearing: c.bearing, side,
+              firing: { x: c.fx, y: c.fy },
+              spawns: [{ x: c.wx, y: c.wy, depth: c.d, rank: 0, laneIndex: li }]
+            });
+            spawnPoints.push({
+              x: c.wx, y: c.wy, cx: Math.floor(c.wx), cy: Math.floor(c.wy),
+              sectorIndex: s, laneIndex: li, rank: 0, depth: c.d
+            });
+            picked++;
+          }
+        }
+
         // 世界陈设：只落在 y ≤ 2 或 y ≥ 8 的侧带空地板格，靠通道一侧优先，不参与碰撞/刷怪/推进
         const pool = propPool[arch];
         const sideCells = [];
@@ -1731,6 +1784,7 @@
       this.inventory = [];
       this.itemBag = [];
       this.birdQueue = [];
+      this.viewYaw = 0;
       this.nextEnemyId = 1;
       this.nextZoneId = 1;
       this.kills = 0;
@@ -1785,17 +1839,15 @@
       return 'normal';
     }
 
-    // 刷怪硬性可见性校验：FOV、屏幕安全区、深度、视线、地板格全部通过才允许刷新
+    // 环向扇区刷怪校验：±120° 来袭弧、距离、地板格、视线全部通过才允许刷新（镜头可转向任意扇区目标）
     _isSpawnSlotVisible(slot) {
       const p = this.player;
       const dx = slot.x - p.x;
       const dy = slot.y - p.y;
-      const depth = dx;
-      if (depth < 3.2 || depth > 7.0) return false;
-      const rel = Math.atan2(dy, dx);
-      if (Math.abs(rel) > CONFIG.FOV * 0.45) return false;
-      const sx = VIEW_W / 2 + (dy / (depth * CONFIG.TAN_HALF_FOV)) * (VIEW_W / 2);
-      if (sx < 80 || sx > VIEW_W - 80) return false;
+      const d = Math.hypot(dx, dy);
+      if (d < 2.8 || d > 7.2) return false;
+      const rel = angleDiff(Math.atan2(dy, dx), p.angle);
+      if (Math.abs(rel) > CONFIG.SPAWN_ARC) return false;
       if (!this.map.isFloor(Math.floor(slot.x), Math.floor(slot.y))) return false;
       return this.map.hasLineOfSight(p.x, p.y, slot.x, slot.y);
     }
@@ -1807,7 +1859,7 @@
       const sector = this._sector();
       const usedLanes = new Set(this.enemies.map(e => e.laneIndex));
       const freeLanes = [];
-      for (let i = 0; i < LANE_OFFSETS.length; i++) {
+      for (let i = 0; i < sector.lanes.length; i++) {
         if (!usedLanes.has(i)) freeLanes.push(i);
       }
       if (!freeLanes.length) return null;
@@ -2040,8 +2092,10 @@
           this._applyKill(best, { cause: 'blade' });
         }
       } else if (type === 'flame') {
-        const dirX = Math.cos(p.angle);
-        const dirY = Math.sin(p.angle);
+        // 朝当前视角方向投掷，便于覆盖侧向来袭的敌人
+        const facing = p.angle + (this.viewYaw || 0);
+        const dirX = Math.cos(facing);
+        const dirY = Math.sin(facing);
         const hit = castRay(this.map, p.x, p.y, dirX, dirY, CONFIG.FLAME_RANGE + 0.45);
         const drop = Math.min(CONFIG.FLAME_RANGE, Math.max(0.05, hit.dist - 0.35));
         const zone = {
@@ -2379,10 +2433,12 @@
         const dx = e.x - p.x;
         const dy = e.y - p.y;
         const depth = dx;
-        const rel = Math.atan2(dy, dx);
+        const d = Math.hypot(dx, dy);
+        const rel = angleDiff(Math.atan2(dy, dx), p.angle);
         const sx = VIEW_W / 2 + (dy / (Math.max(depth, 0.05) * CONFIG.TAN_HALF_FOV)) * (VIEW_W / 2);
-        const inView = depth > 0 && Math.abs(rel) <= CONFIG.FOV * 0.5 && sx >= 0 && sx <= VIEW_W &&
-          this.map.hasLineOfSight(p.x, p.y, e.x, e.y);
+        const clearLos = this.map.hasLineOfSight(p.x, p.y, e.x, e.y);
+        const inView = depth > 0 && Math.abs(rel) <= CONFIG.FOV * 0.5 && sx >= 0 && sx <= VIEW_W && clearLos;
+        const inArc = d >= 2.8 && d <= 7.2 && Math.abs(rel) <= CONFIG.SPAWN_ARC && clearLos;
         return {
           id: e.id,
           type: e.type,
@@ -2392,9 +2448,12 @@
           x: round(e.x, 4),
           y: round(e.y, 4),
           depth: round(depth, 3),
+          distance: round(d, 3),
           screenX: round(sx, 1),
           rel: round(rel, 4),
+          bearingDeg: +(rel * 180 / Math.PI).toFixed(2),
           inView,
+          inArc,
           targetX: round(e.targetX, 4),
           targetY: round(e.targetY, 4),
           moving: e.moving,
@@ -2416,6 +2475,7 @@
         seed: this.seed,
         seedHex: seedToHex(this.seed),
         speedLevel: this.speedLevel,
+        viewYawDeg: +(this.viewYaw * 180 / Math.PI).toFixed(2),
         remaining: round(this.remaining, 4),
         elapsed: round(this.elapsed, 4),
         kills: this.kills,
@@ -3521,7 +3581,7 @@
       return this._overlays;
     }
 
-    updateVisuals(dt) {
+    updateVisuals(dt, session) {
       this.time += dt;
       this.muzzleT = Math.max(0, this.muzzleT - dt);
       this.recoilT = Math.max(0, this.recoilT - dt);
@@ -3544,10 +3604,17 @@
           this.aim = null;
           this.adsLevel = 0;
           this.sightOpenLevel = 0;
-          this.viewYaw = 0;
+          // 水平朝向保持上次瞄准的目标方向；俯仰回正
           this.viewPitchPx = 0;
         }
       }
+      // 清场停顿期间平滑回正到 +X，准备自动前进
+      const waitingAdvance = session && !session.transition && session.advanceKills >= session.advanceNeed && session.enemies.length === 0;
+      if (!this.aim && waitingAdvance && Math.abs(this.viewYaw) > 0.001) {
+        this.viewYaw += angleDiff(0, this.viewYaw) * clamp(dt * 5.5, 0, 1);
+        if (Math.abs(this.viewYaw) < 0.008) this.viewYaw = 0;
+      }
+      if (session) session.viewYaw = this.viewYaw;
       if (this.pressedKeys.size) {
         for (const [key, ttl] of this.pressedKeys) {
           const next = ttl - dt;
@@ -3840,7 +3907,7 @@
     // ---------- 总渲染入口 ----------
     renderFrame(session, state, dt, nowMs) {
       if (state === 'playing' && session) {
-        this.updateVisuals(dt);
+        this.updateVisuals(dt, session);
         this.drawScene(session, state);
       } else if (session) {
         this.drawScene(session, state);
@@ -5400,7 +5467,8 @@
         const u = clamp(t / a.raiseEnd, 0, 1);
         const e = 1 - Math.pow(1 - u, 3);
         this.adsLevel = a.adsStart + (1 - a.adsStart) * e;
-        this.viewYaw = a.yawStart + (a.yawTarget - a.yawStart) * e;
+        // 按最短角差转向，即使从一侧 100° 转到另一侧 -100° 也不会绕远路
+        this.viewYaw = a.yawStart + angleDiff(a.yawTarget, a.yawStart) * e;
         this.viewPitchPx = a.pitchStart + (a.pitchTarget - a.pitchStart) * e;
         const so = clamp(t / Math.max(0.001, a.raiseEnd * 0.85), 0, 1);
         this.sightOpenLevel = a.sightStart + (1 - a.sightStart) * (1 - Math.pow(1 - so, 3));
@@ -5414,12 +5482,13 @@
         const e = u * u * (3 - 2 * u);
         this.adsLevel = 1 - e;
         this.sightOpenLevel = clamp(1 - u * 2.4, 0, 1);
-        this.viewYaw = a.yawTarget * (1 - e);
+        // 收枪但不回正水平朝向：视角保持上次瞄准的方向
+        this.viewYaw = a.yawTarget;
         this.viewPitchPx = a.pitchTarget * (1 - e);
       } else {
         this.adsLevel = 0;
         this.sightOpenLevel = 0;
-        this.viewYaw = 0;
+        this.viewYaw = a.yawTarget;
         this.viewPitchPx = 0;
       }
     }
@@ -6736,16 +6805,16 @@
         }
       }
 
-      // 三条射击通道、射击位与出生点标记
+      // 前方与侧向来袭通道、射击位与出生点标记
       for (let li = 0; li < sector.lanes.length; li++) {
         const lane = sector.lanes[li];
-        const laneCol = li === 0 ? '#ffc857' : (li === 1 ? '#5ff0d0' : '#ff7b8a');
+        const laneCol = ['#ffc857', '#5ff0d0', '#ff7b8a'][li % 3];
         ctx.strokeStyle = hexToRgba(laneCol, 0.28);
         ctx.lineWidth = 1;
         ctx.setLineDash([3, 4]);
         ctx.beginPath();
-        ctx.moveTo(rx(sector.vantage.x + 1.2), ry(lane.y));
-        ctx.lineTo(rx(lane.firing.x + 0.5), ry(lane.y));
+        ctx.moveTo(rx(sector.vantage.x), ry(LANE_CAMERA_Y));
+        ctx.lineTo(rx(lane.firing.x), ry(lane.firing.y));
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.strokeStyle = hexToRgba(laneCol, 0.65);
@@ -6785,13 +6854,13 @@
 
       const px = rx(p.x);
       const py = ry(p.y);
-      // 玩家视锥（固定朝 +X）
+      // 玩家视锥（随当前视角转动）
       const half = CONFIG.FOV / 2;
       const range = 46;
       ctx.fillStyle = 'rgba(95,240,208,0.15)';
       ctx.beginPath();
       ctx.moveTo(px, py);
-      ctx.arc(px, py, range, -half, half);
+      ctx.arc(px, py, range, this.viewYaw - half, this.viewYaw + half);
       ctx.closePath();
       ctx.fill();
 
@@ -6810,9 +6879,10 @@
         ctx.fillText(e.letter, ex, ey + 0.5);
       }
 
-      // 玩家箭头（朝右）
+      // 玩家箭头（跟随当前视角）
       ctx.save();
       ctx.translate(px, py);
+      ctx.rotate(this.viewYaw);
       ctx.fillStyle = '#f6fffd';
       ctx.strokeStyle = '#041018';
       ctx.lineWidth = 1.5;

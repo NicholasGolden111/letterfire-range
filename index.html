@@ -612,7 +612,7 @@
     <div class="hero">
       <p class="kicker">TYPE · AIM · SURVIVE</p>
       <h1 id="gameTitle">打字<span>三角洲</span></h1>
-      <p class="lead">原创「坝体地下廊道」字母射击：敌人从前方与左右斜侧环向来袭，按中头顶字母即举枪开镜、转向目标开火并保持该朝向。五分钟、同时最多三个目标、每 15 次击败领取一件道具；每击败 5 个敌人并清空场上余敌，自动前往下一段地下廊道。</p>
+      <p class="lead">原创「坝体地下廊道」字母射击：红点镜常开，自动锁定威胁最高或最近的敌人；按中头顶字母立即开火，按其他字母快速甩枪。敌人随机携带步枪、手枪、指甲盖枪、赤手空拳、大炮或核弹；主角 9 把主武器自由切换。受伤越重越容易刷出战地急救包。</p>
     </div>
     <div class="menu-grid">
       <section class="box setup" data-speed-panel>
@@ -631,21 +631,25 @@
           <button id="menuQualityToggle" class="toggle" type="button" aria-pressed="true"><span>画质档位</span><b id="menuQualityState">写实高</b></button>
         </div>
         <button id="startBtn" class="btn primary big" type="button"><span>开始游戏</span><kbd>Enter</kbd></button>
-        <p class="micro">配枪：LF-07 卡宾枪 · 档位与画质自动保存在本机浏览器</p>
+        <p class="micro">主武器：默认 LF-07 卡宾枪，共 9 把可切换 · 武器、档位与画质自动保存</p>
       </section>
       <section class="box howto">
         <div class="box-head">
           <h2>操作说明</h2>
-          <span class="dim">键盘游玩</span>
+          <span class="dim">键盘射击 · 鼠标可换枪</span>
         </div>
         <ul class="controls">
           <li>
             <div class="keys"><kbd>自动</kbd></div>
-            <div><b>清区推进</b><span>每击败 5 个敌人并清空余敌，自动前进到下一区域</span></div>
+            <div><b>清区推进</b><span>每击败 5 个敌人并清空场上余敌后，自动前进到下一区域</span></div>
           </li>
           <li>
             <div class="keys"><kbd>A</kbd>–<kbd>Z</kbd></div>
-            <div><b>字母射击</b><span>按下敌人头顶字母立即举枪开镜、转向消灭；按错不扣分</span></div>
+            <div><b>字母射击</b><span>红点镜持续预瞄锁定目标，按对字母即击杀；按错不扣分</span></div>
+          </li>
+          <li>
+            <div class="keys"><kbd>Tab</kbd><kbd>滚轮</kbd><kbd>[ ]</kbd></div>
+            <div><b>切换武器</b><span>Tab 或右括号向下一把、左括号向上把，也可点击右下武器栏</span></div>
           </li>
           <li>
             <div class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></div>
@@ -820,6 +824,7 @@
     WARN_SECONDS: 30,
     CRITICAL_SECONDS: 10,
     STORAGE_KEY: 'letterfire_settings',
+    WEAPON_STORAGE_KEY: 'letterfire_weapon',
     STEP: 1 / 60
   });
 
@@ -861,6 +866,17 @@
     })
   });
 
+  // 敌人随机武器库：外观、预警时长、移速与伤害差异化；按字母仍一枪击倒
+  const ENEMY_WEAPONS = Object.freeze({
+    rifle: Object.freeze({ id: 'rifle', name: '步枪', damageMul: 1.0, aimMul: 1.0, speedMul: 1.0, melee: false }),
+    pistol: Object.freeze({ id: 'pistol', name: '手枪', damageMul: 0.7, aimMul: 0.85, speedMul: 1.05, melee: false }),
+    nail: Object.freeze({ id: 'nail', name: '指甲盖枪', damageMul: 0.25, aimMul: 0.7, speedMul: 1.15, melee: false }),
+    fists: Object.freeze({ id: 'fists', name: '赤手空拳', damageMul: 1.2, aimMul: 0.8, speedMul: 1.25, melee: true }),
+    cannon: Object.freeze({ id: 'cannon', name: '大炮', damageMul: 1.8, aimMul: 1.6, speedMul: 0.65, melee: false }),
+    nuke: Object.freeze({ id: 'nuke', name: '核弹', damageMul: 2.6, aimMul: 2.3, speedMul: 0.6, melee: false })
+  });
+  const ENEMY_WEAPON_ORDER = Object.freeze(['rifle', 'pistol', 'nail', 'fists', 'cannon', 'nuke']);
+
   // 七种原创道具（均为本作自创名称与表现，不沿用任何第三方角色/道具名）
   const ITEM_TYPES = Object.freeze({
     shock: Object.freeze({ id: 'shock', name: '震荡雷', short: '全范围伤害', color: '#8fd2dc' }),
@@ -872,6 +888,19 @@
     heal: Object.freeze({ id: 'heal', name: '战地急救包', short: '回血 35', color: '#a7d189' })
   });
   const ITEM_ORDER = Object.freeze(['shock', 'blade', 'flame', 'shield', 'net', 'bird', 'heal']);
+
+  // 主角可切换的 9 把武器：外观、音效与弹道特效差异化，击杀规则仍为“按对字母一枪击倒”
+  const PLAYER_WEAPONS = Object.freeze([
+    Object.freeze({ id: 'pistol', name: '手枪', color: '#d4c39a', recoil: 0.6 }),
+    Object.freeze({ id: 'rifle', name: '步枪', color: '#9db8a8', recoil: 1.0 }),
+    Object.freeze({ id: 'sniper', name: '狙击枪', color: '#8fb6d8', recoil: 1.65 }),
+    Object.freeze({ id: 'gl', name: '榴弹发射器', color: '#d7b26a', recoil: 1.2 }),
+    Object.freeze({ id: 'rpg', name: '火箭筒', color: '#d9966b', recoil: 1.4 }),
+    Object.freeze({ id: 'atgm', name: '单兵导弹', color: '#c99a72', recoil: 1.45 }),
+    Object.freeze({ id: 'homing', name: '制导导弹', color: '#83c8c0', recoil: 1.2 }),
+    Object.freeze({ id: 'autocannon', name: '大炮机枪', color: '#c9a56a', recoil: 1.35 }),
+    Object.freeze({ id: 'foil', name: '二向箔', color: '#9ad8ff', recoil: 0.25 })
+  ]);
 
   const COLORS = Object.freeze({
     bg: '#080b0c', ink: '#0d1214', text: '#e6e8df', muted: '#9aa59e', dim: '#6c7772',
@@ -1172,6 +1201,49 @@
       this._tone({ freq: 118, endFreq: 48, dur: 0.14, type: 'sine', vol: 0.11, attack: 0.003 });
       this._noise({ dur: 0.035, type: 'bandpass', freq: 3400, q: 3.5, vol: 0.028, delay: 0.055 });
     }
+    shootWeapon(id) {
+      const w = id || 'rifle';
+      if (w === 'rifle') { this.shoot(); return; }
+      if (w === 'pistol') {
+        this._noise({ dur: 0.06, type: 'highpass', freq: 1500, vol: 0.1, attack: 0.002 });
+        this._tone({ freq: 620, endFreq: 190, dur: 0.075, type: 'triangle', vol: 0.065 });
+        return;
+      }
+      if (w === 'sniper') {
+        this._noise({ dur: 0.24, type: 'highpass', freq: 800, vol: 0.18, attack: 0.001 });
+        this._tone({ freq: 900, endFreq: 90, dur: 0.24, type: 'sawtooth', vol: 0.09, filter: 'lowpass', cutoff: 2600, cutoffEnd: 300 });
+        this._noise({ dur: 0.45, type: 'lowpass', freq: 500, endFreq: 120, vol: 0.06, delay: 0.05 });
+        return;
+      }
+      if (w === 'gl') {
+        this._tone({ freq: 190, endFreq: 70, dur: 0.14, type: 'sine', vol: 0.13, attack: 0.004 });
+        this._noise({ dur: 0.12, type: 'lowpass', freq: 700, vol: 0.08 });
+        return;
+      }
+      if (w === 'rpg' || w === 'atgm') {
+        const k = w === 'atgm' ? 1.25 : 1;
+        this._noise({ dur: 0.45 * k, type: 'bandpass', freq: 420, endFreq: 1300, vol: 0.13, attack: 0.02, q: 0.8 });
+        this._tone({ freq: 120, endFreq: 240, dur: 0.3, type: 'sawtooth', vol: 0.06, filter: 'lowpass', cutoff: 900 });
+        return;
+      }
+      if (w === 'homing') {
+        this._noise({ dur: 0.35, type: 'bandpass', freq: 700, endFreq: 1800, vol: 0.1, attack: 0.02 });
+        this._tone({ freq: 1800, dur: 0.06, type: 'sine', vol: 0.05, delay: 0.1 });
+        this._tone({ freq: 2200, dur: 0.06, type: 'sine', vol: 0.05, delay: 0.2 });
+        return;
+      }
+      if (w === 'autocannon') {
+        for (let i = 0; i < 3; i++) {
+          this._noise({ dur: 0.07, type: 'lowpass', freq: 1600, endFreq: 300, vol: 0.14, attack: 0.002, delay: i * 0.055 });
+          this._tone({ freq: 220, endFreq: 60, dur: 0.08, type: 'sawtooth', vol: 0.08, delay: i * 0.055 });
+        }
+        return;
+      }
+      if (w === 'foil') {
+        this._tone({ freq: 2600, endFreq: 280, dur: 0.55, type: 'sine', vol: 0.09, attack: 0.01 });
+        this._tone({ freq: 1800, endFreq: 520, dur: 0.45, type: 'triangle', vol: 0.045, delay: 0.05 });
+      }
+    }
     dry() {
       this._tone({ freq: 150, endFreq: 90, dur: 0.045, type: 'square', vol: 0.035 });
       this._noise({ dur: 0.03, type: 'highpass', freq: 2000, vol: 0.02 });
@@ -1228,11 +1300,38 @@
       this._tone({ freq: 660, endFreq: 880, dur: 0.28, type: 'triangle', vol: 0.055, delay: 0.1, attack: 0.02 });
       this._tone({ freq: 1320, dur: 0.18, type: 'sine', vol: 0.03, delay: 0.24 });
     }
-    windup() {
+    windup(weapon) {
+      if (weapon === 'nuke') {
+        this._tone({ freq: 420, endFreq: 840, dur: 0.5, type: 'sawtooth', vol: 0.05, filter: 'lowpass', cutoff: 1800 });
+        this._tone({ freq: 840, endFreq: 520, dur: 0.5, type: 'sawtooth', vol: 0.045, delay: 0.5, filter: 'lowpass', cutoff: 1800 });
+        return;
+      }
       this._tone({ freq: 300, endFreq: 620, dur: 0.32, type: 'square', vol: 0.035, filter: 'lowpass', cutoff: 1000 });
     }
-    enemyAttack() {
-      // 敌方步枪：高频噪声爆裂 + 下滑锯齿尾音 + 远处回响
+    enemyAttack(weapon) {
+      const w = weapon || 'rifle';
+      if (w === 'fists') {
+        this._noise({ dur: 0.09, type: 'lowpass', freq: 600, vol: 0.13, attack: 0.003 });
+        this._tone({ freq: 140, endFreq: 50, dur: 0.12, type: 'sine', vol: 0.12 });
+        return;
+      }
+      if (w === 'nail') {
+        this._noise({ dur: 0.035, type: 'highpass', freq: 3200, vol: 0.04, attack: 0.001 });
+        this._tone({ freq: 1600, endFreq: 900, dur: 0.04, type: 'square', vol: 0.025 });
+        return;
+      }
+      if (w === 'cannon' || w === 'nuke') {
+        const k = w === 'nuke' ? 1.3 : 1.0;
+        this._noise({ dur: 0.6 * k, type: 'lowpass', freq: 900, endFreq: 90, vol: 0.2 * Math.min(1.15, k), attack: 0.004 });
+        this._tone({ freq: 95, endFreq: 32, dur: 0.55 * k, type: 'sine', vol: 0.2 });
+        this._noise({ dur: 0.2, type: 'highpass', freq: 500, vol: 0.1, attack: 0.002 });
+        return;
+      }
+      if (w === 'pistol') {
+        this._noise({ dur: 0.07, type: 'highpass', freq: 1300, vol: 0.09, attack: 0.002 });
+        this._tone({ freq: 520, endFreq: 160, dur: 0.08, type: 'sawtooth', vol: 0.06, filter: 'lowpass', cutoff: 2200 });
+        return;
+      }
       this._noise({ dur: 0.16, type: 'highpass', freq: 700, vol: 0.15, attack: 0.002 });
       this._tone({ freq: 240, endFreq: 65, dur: 0.16, type: 'sawtooth', vol: 0.1, filter: 'lowpass', cutoff: 2600, cutoffEnd: 420 });
       this._noise({ dur: 0.3, type: 'lowpass', freq: 900, endFreq: 200, vol: 0.045, delay: 0.02 });
@@ -1790,7 +1889,6 @@
       this.enemies = [];
       this.zones = [];
       this.inventory = [];
-      this.itemBag = [];
       this.birdQueue = [];
       this.viewYaw = 0;
       this.nextEnemyId = 1;
@@ -1897,20 +1995,44 @@
       }
       const slot = chosen.slot;
       const lane = chosen.lane;
+      const p = this.player;
       const typeId = this._pickEnemyType();
       const def = ENEMY_TYPES[typeId];
+      const weapon = ENEMY_WEAPON_ORDER[Math.floor(this.rng() * ENEMY_WEAPON_ORDER.length)];
+      const ew = ENEMY_WEAPONS[weapon] || ENEMY_WEAPONS.rifle;
       const dwellMax = SPEED.dwellTime(this.speedLevel) * def.dwellMul;
-      const aimTime = CONFIG.ENEMY_AIM_TIME * def.aimMul;
+      const aimTime = CONFIG.ENEMY_AIM_TIME * def.aimMul * ew.aimMul;
+      let targetX = lane.firing.x;
+      let targetY = lane.firing.y;
+      if (ew.melee) {
+        // 赤手空拳：沿射击位方向压近到约 1.65 格；逐点验地板与视线，不合法则退回原射击位
+        const bx = lane.firing.x - p.x;
+        const by = lane.firing.y - p.y;
+        const bd = Math.hypot(bx, by) || 1;
+        const tx = p.x + (bx / bd) * 1.65;
+        const ty = p.y + (by / bd) * 1.65;
+        let ok = this.map.hasLineOfSight(slot.x, slot.y, tx, ty) && this.map.hasLineOfSight(p.x, p.y, tx, ty);
+        for (let s = 0; ok && s <= 8; s++) {
+          const u = s / 8;
+          const px = slot.x + (tx - slot.x) * u;
+          const py = slot.y + (ty - slot.y) * u;
+          if (!this.map.isFloor(Math.floor(px), Math.floor(py))) ok = false;
+        }
+        if (ok) { targetX = tx; targetY = ty; }
+      }
       const enemy = {
         id: this.nextEnemyId++,
         type: typeId,
         letter: this._pickLetter(null),
         laneIndex: lane.index,
         sectorIndex: sector.index,
+        weapon,
+        attackDamage: Math.max(2, Math.round(def.damage * ew.damageMul)),
+        weaponSpeedMul: ew.speedMul,
         x: slot.x,
         y: slot.y,
-        targetX: lane.firing.x,
-        targetY: lane.firing.y,
+        targetX,
+        targetY,
         hp: def.hp,
         maxHp: def.hp,
         alive: true,
@@ -1932,7 +2054,7 @@
         spawnedAt: this.elapsed
       };
       this.enemies.push(enemy);
-      this.emit('spawn', { id: enemy.id, type: enemy.type, letter: enemy.letter, x: enemy.x, y: enemy.y });
+      this.emit('spawn', { id: enemy.id, type: enemy.type, weapon: enemy.weapon, letter: enemy.letter, x: enemy.x, y: enemy.y });
       return enemy;
     }
 
@@ -1951,7 +2073,7 @@
       this.kills += 1;
       this.advanceKills += 1;
       this.emit('kill', {
-        id: enemy.id, x: enemy.x, y: enemy.y, type: enemy.type, letter: enemy.letter,
+        id: enemy.id, x: enemy.x, y: enemy.y, type: enemy.type, weapon: enemy.weapon || 'rifle', letter: enemy.letter,
         cause, gained, bonus, combo: this.combo
       });
       while (this.kills >= this.nextRewardAt) {
@@ -1960,26 +2082,38 @@
       }
     }
 
+    // 急救包加权：满血权重 1（约 14.3%），受伤（40 < HP < 满）权重 3（33.3%），重伤（HP <= 40）权重 6（50%）
+    _healWeight() {
+      const p = this.player;
+      if (p.hp >= p.maxHp - 0.001) return 1;
+      if (p.hp <= 40) return 6;
+      return 3;
+    }
+
+    _itemWeights() {
+      const w = {};
+      for (const t of ITEM_ORDER) w[t] = t === 'heal' ? this._healWeight() : 1;
+      return w;
+    }
+
     _grantItem() {
-      // 随机袋：每轮把七种道具洗牌后依次发放，保证每种道具都会在 7 次奖励内出现一次
-      if (!this.itemBag.length) {
-        const bag = ITEM_ORDER.slice();
-        for (let i = bag.length - 1; i > 0; i--) {
-          const j = Math.floor(this.rng() * (i + 1));
-          const tmp = bag[i];
-          bag[i] = bag[j];
-          bag[j] = tmp;
-        }
-        this.itemBag = bag;
+      // 按当前生命值加权随机抽取道具：越受伤越容易出急救包
+      const weights = this._itemWeights();
+      let total = 0;
+      for (const t of ITEM_ORDER) total += weights[t];
+      let r = this.rng() * total;
+      let type = ITEM_ORDER[ITEM_ORDER.length - 1];
+      for (const t of ITEM_ORDER) {
+        r -= weights[t];
+        if (r < 0) { type = t; break; }
       }
-      const type = this.itemBag.pop();
       let replaced = false;
       if (this.inventory.length >= CONFIG.MAX_ITEMS) {
         this.inventory.shift();
         replaced = true;
       }
       this.inventory.push({ type });
-      this.emit('itemGain', { type, replaced });
+      this.emit('itemGain', { type, replaced, weights });
     }
 
     _finish(outcome) {
@@ -2013,7 +2147,7 @@
         return false;
       }
       this.letterHits += 1;
-      this.emit('shoot', { letter, targetId: target.id, x: target.x, y: target.y, type: target.type });
+      this.emit('shoot', { letter, targetId: target.id, x: target.x, y: target.y, type: target.type, weapon: target.weapon || 'rifle' });
       const now = this.elapsed;
       this.combo = (this.combo > 0 && now - this.lastTypingKillAt <= CONFIG.COMBO_WINDOW) ? this.combo + 1 : 1;
       this.lastTypingKillAt = now;
@@ -2404,7 +2538,7 @@
             e.moving = false;
             e.attackCd = Math.min(e.attackCd, 0.12);
           } else {
-            const speed = SPEED.approachSpeed(this.speedLevel) * def.speedMul * (e.inFlame ? (1 - CONFIG.FLAME_SLOW) : 1);
+            const speed = SPEED.approachSpeed(this.speedLevel) * def.speedMul * (e.weaponSpeedMul || 1) * (e.inFlame ? (1 - CONFIG.FLAME_SLOW) : 1);
             const step = Math.min(speed * dt, d);
             e.x += (dx / d) * step;
             e.y += (dy / d) * step;
@@ -2418,7 +2552,7 @@
           if (e.attackCd <= 0) {
             e.attackPhase = 1;
             e.windup = e.aimTime;
-            this.emit('windup', { id: e.id, type: e.type, x: e.x, y: e.y, windup: e.aimTime, aimTime: e.aimTime });
+            this.emit('windup', { id: e.id, type: e.type, weapon: e.weapon || 'rifle', x: e.x, y: e.y, windup: e.aimTime, aimTime: e.aimTime });
           }
         } else if (e.attackPhase === 1) {
           e.windup -= dt;
@@ -2428,11 +2562,12 @@
             e.fireT = CONFIG.ENEMY_FIRE_TIME;
             e.shotsFired += 1;
             e.attackCd = CONFIG.ATTACK_COOLDOWN;
+            const hitDamage = e.attackDamage || def.damage;
             this.emit('enemyAttack', {
-              id: e.id, type: e.type, x: e.x, y: e.y, damage: def.damage,
+              id: e.id, type: e.type, weapon: e.weapon || 'rifle', x: e.x, y: e.y, damage: hitDamage,
               shotsFired: e.shotsFired, aimTime: e.aimTime
             });
-            this._damagePlayer(def.damage);
+            this._damagePlayer(hitDamage);
             if (this.result) return;
           }
         } else if (e.attackPhase === 2) {
@@ -2454,10 +2589,13 @@
         const sx = VIEW_W / 2 + (dy / (Math.max(depth, 0.05) * CONFIG.TAN_HALF_FOV)) * (VIEW_W / 2);
         const clearLos = this.map.hasLineOfSight(p.x, p.y, e.x, e.y);
         const inView = depth > 0 && Math.abs(rel) <= CONFIG.FOV * 0.5 && sx >= 0 && sx <= VIEW_W && clearLos;
-        const inArc = d >= 2.8 && d <= 7.2 && Math.abs(rel) <= CONFIG.SPAWN_ARC && clearLos;
+        const inArc = d > 0.5 && Math.abs(rel) <= CONFIG.SPAWN_ARC && clearLos;
         return {
           id: e.id,
           type: e.type,
+          weapon: e.weapon || 'rifle',
+          weaponName: (ENEMY_WEAPONS[e.weapon] || ENEMY_WEAPONS.rifle).name,
+          attackDamage: e.attackDamage || ENEMY_TYPES[e.type].damage,
           letter: e.letter,
           laneIndex: e.laneIndex,
           sectorIndex: e.sectorIndex,
@@ -2499,7 +2637,7 @@
         itemsUsed: this.itemsUsed,
         inventory: this.inventory.map(i => i.type),
         birdQueue: this.birdQueue.map(q => ({ id: q.id, delay: round(q.delay, 3) })),
-        itemBag: this.itemBag.slice(),
+        itemWeights: this._itemWeights(),
         activeEnemies: this.enemies.length,
         enemies: this.enemies.map(describeEnemy),
         zones: this.zones.map(z => ({ id: z.id, x: round(z.x, 3), y: round(z.y, 3), radius: z.radius, remaining: round(z.remaining, 3) })),
@@ -3331,6 +3469,8 @@
       this.aim = null;
       this.lastShot = null;
       this.heroFlashT = 0;
+      this.weaponId = 'rifle';
+      this.preTargetId = null;
       this.quality = 'high';
       this._aimSeq = 0;
       this._sceneCacheValid = false;
@@ -3412,17 +3552,49 @@
         : COLORS;
     }
 
+    setWeapon(idOrIndex) {
+      if (typeof idOrIndex === 'number') {
+        const idx = clamp(Math.round(idOrIndex), 0, PLAYER_WEAPONS.length - 1);
+        this.weaponId = PLAYER_WEAPONS[idx].id;
+      } else {
+        const found = PLAYER_WEAPONS.find(w => w.id === idOrIndex);
+        this.weaponId = found ? found.id : 'rifle';
+      }
+      return this.weaponId;
+    }
+
+    getWeaponIndex() {
+      const idx = PLAYER_WEAPONS.findIndex(w => w.id === this.weaponId);
+      return idx < 0 ? 1 : idx;
+    }
+
+    _weaponCellRect(i) {
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      return { x: 998 + col * 88, y: 552 + row * 32, w: 80, h: 28 };
+    }
+
+    hitWeaponCell(lx, ly) {
+      for (let i = 0; i < PLAYER_WEAPONS.length; i++) {
+        const r = this._weaponCellRect(i);
+        if (lx >= r.x && lx <= r.x + r.w && ly >= r.y && ly <= r.y + r.h) return i;
+      }
+      return -1;
+    }
+
     getDiagnostics() {
       const pose = this._weaponPose();
       const a = this.aim;
-      let stage = 'idle';
+      let stage = this.adsLevel > 0.5 ? 'preaim' : 'idle';
       if (a) {
-        stage = !a.fired
-          ? (a.t < a.raiseEnd ? 'raise' : 'open')
-          : (a.t < a.holdEnd ? 'fire' : 'lower');
+        stage = !a.fired ? (a.t < a.raiseEnd ? 'switch' : 'open') : (a.t < a.holdEnd ? 'fire' : 'hold');
       }
       return {
         quality: this.quality,
+        weaponId: this.weaponId,
+        weaponIndex: this.getWeaponIndex(),
+        preTargetId: this.preTargetId,
+        effectKinds: Array.from(new Set(this.effects.filter(e => e.t >= 0).map(e => e.subtype ? e.kind + ':' + e.subtype : e.kind))),
         dynamicScene: this.dynamicScene,
         viewYawDeg: +(this.viewYaw * 180 / Math.PI).toFixed(3),
         viewPitchPx: +this.viewPitchPx.toFixed(2),
@@ -3466,6 +3638,7 @@
       this.hintT = 8;
       this.shake = 0;
       this.aim = null;
+      this.preTargetId = null;
       this.lastShot = null;
       this.heroFlashT = 0;
       this.viewYaw = 0;
@@ -3637,24 +3810,40 @@
       this.hintT = Math.max(0, this.hintT - dt);
       this.shake = Math.max(0, this.shake - dt * 28);
       if (this.heroFlashT > 0) this.heroFlashT = Math.max(0, this.heroFlashT - dt);
+      const waitingAdvance = !!(session && !session.transition && session.advanceKills >= session.advanceNeed && session.enemies.length === 0);
       if (this.aim) {
-        this.aim.t += dt;
-        if (this.aim.ghost && this.aim.ghost.hurtT > 0) {
-          this.aim.ghost.hurtT = Math.max(0, this.aim.ghost.hurtT - dt);
-        }
+        const a = this.aim;
+        a.t += dt;
+        if (a.ghost && a.ghost.hurtT > 0) a.ghost.hurtT = Math.max(0, a.ghost.hurtT - dt);
+        this.preTargetId = a.targetId;
         this._applyAimVisuals();
-        if (!this.aim.fired && this.aim.t >= this.aim.fireAt) this._fireAimShot();
-        if (this.aim.t >= this.aim.total) {
+        if (!a.fired && a.t >= a.fireAt) this._fireAimShot();
+        if (a.t >= a.total) {
           this.aim = null;
-          this.adsLevel = 0;
-          this.sightOpenLevel = 0;
-          // 水平朝向保持上次瞄准的目标方向；俯仰回正
-          this.viewPitchPx = 0;
+          this.adsLevel = 1;
+          this.sightOpenLevel = 1;
+        }
+      } else {
+        // 持续预瞄：红点镜常开，优先锁定正在蓄力/开火的敌人，其次最近敌人；带回滞避免来回跳目标
+        this.adsLevel += (1 - this.adsLevel) * clamp(dt * 16, 0, 1);
+        if (this.adsLevel > 0.995) this.adsLevel = 1;
+        this.sightOpenLevel += (1 - this.sightOpenLevel) * clamp(dt * 20, 0, 1);
+        if (this.sightOpenLevel > 0.995) this.sightOpenLevel = 1;
+        const target = session && !session.transition && session.enemies ? this._pickPreTarget(session) : null;
+        if (target) {
+          const ang = this._targetAimAngles(target.x, target.y, target.type, session);
+          const f = clamp(dt * 20, 0, 1);
+          this.viewYaw += angleDiff(ang.yawTarget, this.viewYaw) * f;
+          this.viewPitchPx += (ang.pitchTarget - this.viewPitchPx) * f;
+          this.preTargetId = target.id;
+        } else {
+          this.preTargetId = null;
+          this.viewPitchPx += (0 - this.viewPitchPx) * clamp(dt * 8, 0, 1);
+          if (Math.abs(this.viewPitchPx) < 0.05) this.viewPitchPx = 0;
         }
       }
-      // 清场停顿期间平滑回正到 +X，准备自动前进
-      const waitingAdvance = session && !session.transition && session.advanceKills >= session.advanceNeed && session.enemies.length === 0;
-      if (!this.aim && waitingAdvance && Math.abs(this.viewYaw) > 0.001) {
+      // 清场停顿与自动前进期间平滑回正到 +X
+      if (!this.aim && !this.preTargetId && (waitingAdvance || (session && session.transition)) && Math.abs(this.viewYaw) > 0.001) {
         this.viewYaw += angleDiff(0, this.viewYaw) * clamp(dt * 5.5, 0, 1);
         if (Math.abs(this.viewYaw) < 0.008) this.viewYaw = 0;
       }
@@ -3668,6 +3857,20 @@
       for (let i = this.effects.length - 1; i >= 0; i--) {
         const e = this.effects[i];
         e.t += dt;
+        if ((e.kind === 'proj' || e.kind === 'foil') && e.wx != null && session) {
+          const pr = this.project(e.wx, e.wy, session);
+          const info = this._enemyScreenInfo(e.wtype || 'normal', e.wx, e.wy, session, pr);
+          if (e.kind === 'proj') { e.x1 = info.chestX; e.y1 = info.chestY; }
+          else { e.x = info.chestX; e.y = info.chestY; }
+        }
+        if (e.kind === 'proj' && !e.boomed && e.t >= e.dur) {
+          e.boomed = true;
+          this._pushEffect({ kind: 'boom', t: 0, ttl: 0.5, x: e.x1, y: e.y1, r: e.boomR || 90, color: e.color || '#ffae5c' });
+          this._flushDelayedKill(e, session);
+        } else if (e.kind === 'foil' && !e.boomed && e.t >= (e.killAt || 0.3)) {
+          e.boomed = true;
+          this._flushDelayedKill(e, session);
+        }
         if (e.t >= e.ttl) this.effects.splice(i, 1);
       }
       for (let i = this.toasts.length - 1; i >= 0; i--) {
@@ -3688,6 +3891,26 @@
     _pushEffect(effect) {
       if (this.effects.length >= 84) this.effects.splice(0, 8);
       this.effects.push(effect);
+    }
+
+    // 投射物命中或二向箔合拢时再播放击倒特效与击杀音效，避免出膛瞬间目标就爆开
+    _attachDelayedKill(effect, a) {
+      effect.killData = a.pendingKill || {
+        id: a.targetId, x: a.worldX, y: a.worldY, type: a.type, weapon: 'rifle',
+        cause: a.kind === 'blade' ? 'blade' : 'typing', gained: 0, bonus: 0, combo: 0
+      };
+      effect.killDone = false;
+      a.pendingKill = null;
+      return effect;
+    }
+
+    _flushDelayedKill(e, session) {
+      if (!e || e.killDone || !e.killData) return;
+      e.killDone = true;
+      const data = e.killData;
+      e.killData = null;
+      if (session && !session.transition) this._onKill(data, session);
+      if (this.onAimKill) this.onAimKill(data.cause);
     }
 
     _toast(text, sub, color, key, ttl) {
@@ -3730,7 +3953,6 @@
           const a = this.aim;
           if (a && !a.fired && a.ghost && a.targetId === data.id && (data.cause === 'typing' || data.cause === 'blade')) {
             a.pendingKill = data;
-            a.ghost.hurtT = 0.28;
             break;
           }
           this._onKill(data, session);
@@ -3823,7 +4045,8 @@
           this.shake = Math.max(this.shake, data.hpLoss > 0 ? 9 : 4);
           break;
         case 'advanceStart':
-          // 正常情况下 0.8 秒停顿已让最后一次瞄准/开火/收枪自然结束；若仍有未开火的瞄准则先补开火再清场
+          for (const fx of this.effects) this._flushDelayedKill(fx, session);
+          // 正常情况下 0.8 秒停顿已让最后一次瞄准/开火自然结束；若仍有未开火瞄准先补开火再清场
           if (this.aim && !this.aim.fired) this._fireAimShot();
           this._clearAim(session, true);
           this.corpses.length = 0;
@@ -3833,19 +4056,36 @@
           this._clearAim(session, false);
           this.toasts = this.toasts.filter(t => t.key !== 'advanceStart');
           break;
+        case 'windup':
+          if (data.weapon === 'nuke') {
+            this._toast('核弹预警', '长蓄力重击 · 快按头顶字母清除', '#ffae66', 'nuke-' + data.id, 1.8);
+          }
+          break;
         case 'enemyAttack': {
-          // 敌方开火：从敌人枪口到镜头前方拉出一条曳光弹道（枪口火光由敌人开火姿态绘制）
+          // 敌方攻击表现按随机武器区分：拳头冲击 / 核弹冲击波 / 大炮粗弹 / 指甲盖细弹 / 常规曳光
+          const wKey = data.weapon || 'rifle';
           const pr = this.project(data.x, data.y, session);
           const info = this._enemyScreenInfo(data.type, data.x, data.y, session, pr);
-          if (pr.onScreen) {
-            const jitter = (((data.id * 37 + (data.shotsFired || 0) * 17) % 11) - 5) * 3;
+          const jitter = (((data.id * 37 + (data.shotsFired || 0) * 17) % 11) - 5) * 3;
+          if (wKey === 'fists') {
+            this._pushEffect({ kind: 'meleeBoom', t: 0, ttl: 0.42, x: VIEW_W / 2, y: VIEW_H - 90 });
+          } else if (wKey === 'nuke') {
+            this._pushEffect({ kind: 'nukeBoom', t: 0, ttl: 0.85, x: VIEW_W / 2 + jitter * 4, y: VIEW_H * 0.62 });
+          }
+          if (pr.onScreen && wKey !== 'fists' && wKey !== 'nuke') {
+            const lw = wKey === 'cannon' ? 13 : (wKey === 'nail' ? 1.6 : (wKey === 'pistol' ? 2.6 : 3));
+            const col = wKey === 'cannon' ? '#ffb35c' : (wKey === 'nail' ? '#d8d2ae' : (ENEMY_TYPES[data.type] ? ENEMY_TYPES[data.type].color : this.colors.coral));
+            const lay = this._enemyLayout({
+              pr,
+              e: { id: data.id, type: data.type, weapon: wKey, x: data.x, y: data.y, moving: false, stunT: 0, attackPhase: 2, fireT: CONFIG.ENEMY_FIRE_TIME, aimTime: data.aimTime || 1, attackCd: 1 }
+            });
             this._pushEffect({
-              kind: 'enemyShot', t: 0, ttl: 0.17,
-              x0: info.chestX - info.h * 0.118,
-              y0: info.baseY - info.h * 0.73,
+              kind: 'enemyShot', t: 0, ttl: wKey === 'cannon' ? 0.32 : 0.17, lw,
+              x0: lay.muzzleX,
+              y0: lay.muzzleY,
               x1: VIEW_W / 2 + jitter,
               y1: VIEW_H / 2 + 20 + jitter * 0.45,
-              color: ENEMY_TYPES[data.type] ? ENEMY_TYPES[data.type].color : this.colors.coral
+              color: col
             });
           }
           break;
@@ -3895,7 +4135,7 @@
         if (c.fade < 0) c.fade = 0;
       }
       this.corpses.push({
-        x: data.x, y: data.y, type: data.type,
+        x: data.x, y: data.y, type: data.type, weapon: data.weapon || 'rifle',
         dir: data.x >= info.playerX ? 1 : -1,
         t: 0, fallDur: 0.4, fade: -1, fadeDur: 1.6,
         tint: data.cause === 'flame' ? 'flame' : (data.cause === 'shock' ? 'shock' : 'shot')
@@ -4061,8 +4301,9 @@
         }
       }
       if (state === 'playing') {
-        this._drawEffects();
+        this._drawEffects('world');
         this._drawWeapon();
+        this._drawEffects('front');
         this._drawCrosshair(session);
         this._drawScreenStates(session);
         this._drawHud(session);
@@ -4533,7 +4774,10 @@
         ? clamp(1 - e.windup / Math.max(0.001, e.aimTime || CONFIG.ENEMY_AIM_TIME), 0, 1)
         : (e.attackPhase === 2 ? 1 : 0);
       const recoil = e.attackPhase === 2 ? clamp(e.fireT / CONFIG.ENEMY_FIRE_TIME, 0, 1) : 0;
-      const gunLen = type === 'swift' ? 0.44 : (type === 'bulwark' ? 0.56 : 0.5);
+      const baseGunLen = type === 'swift' ? 0.5 : (type === 'bulwark' ? 0.62 : 0.56);
+      const wKey = e.weapon || 'rifle';
+      const wMul = { rifle: 1, pistol: 0.62, nail: 0.12, fists: 1, cannon: 1.18, nuke: 1.12 }[wKey] || 1;
+      const gunLen = baseGunLen * wMul;
       let gx;
       let gy;
       let gAng;
@@ -4555,9 +4799,13 @@
         const s = Math.sin(gAng);
         return { x: gx + ax * c - ly * s, y: gy + ax * s + ly * c };
       };
-      const muzzle = gpt(gunLen + 0.06, 0);
-      const fore = gpt(gunLen * 0.68, 0.02);
-      const grip = gpt(0.165 * (gunLen / 0.5) + 0.03, 0.055);
+      const muzzle = wKey === 'fists' ? { x: 0.12, y: -0.7 } : gpt(gunLen, 0);
+      const fore = wKey === 'fists'
+        ? (aiming ? { x: -0.03, y: -0.73 } : { x: 0.03, y: -0.54 })
+        : gpt(gunLen * 0.66, 0.02);
+      const grip = wKey === 'fists'
+        ? (aiming ? { x: 0.15, y: -0.71 } : { x: 0.19, y: -0.57 })
+        : gpt(Math.min(0.12, gunLen * 0.32), 0.05);
       const shoulderW = type === 'bulwark' ? 0.25 : (type === 'swift' ? 0.18 : 0.21);
       const topY = baseY - h;
       return {
@@ -4842,21 +5090,25 @@
       ctx.beginPath();
       ctx.moveTo(-0.055, -0.88); ctx.lineTo(0.055, -0.88);
       ctx.stroke();
-      // 掉落的步枪
-      ctx.strokeStyle = '#1a201d';
-      ctx.lineWidth = 0.042;
-      ctx.beginPath();
-      ctx.moveTo(0.26, -0.04);
-      ctx.lineTo(0.64, -0.18);
-      ctx.stroke();
-      ctx.strokeStyle = '#c2c9bf';
-      ctx.lineWidth = 0.025;
-      ctx.beginPath();
-      ctx.moveTo(0.28, -0.05);
-      ctx.lineTo(0.62, -0.175);
-      ctx.stroke();
-      ctx.fillStyle = def.color;
-      ctx.fillRect(0.35, -0.13, 0.05, 0.025);
+      // 掉落的武器按原装备区分（赤手空拳没有掉落物）
+      const cw = c.weapon || 'rifle';
+      if (cw !== 'fists') {
+        const len = cw === 'nail' ? 0.07 : (cw === 'pistol' ? 0.2 : (cw === 'cannon' ? 0.5 : (cw === 'nuke' ? 0.52 : 0.38)));
+        ctx.strokeStyle = cw === 'nail' ? '#f0c75e' : (cw === 'nuke' ? '#46543a' : '#1a201d');
+        ctx.lineWidth = cw === 'cannon' ? 0.09 : (cw === 'nuke' ? 0.085 : 0.038);
+        ctx.beginPath();
+        ctx.moveTo(0.26, -0.04);
+        ctx.lineTo(0.26 + len, -0.04 - len * 0.36);
+        ctx.stroke();
+        ctx.strokeStyle = '#c2c9bf';
+        ctx.lineWidth = cw === 'cannon' || cw === 'nuke' ? 0.016 : 0.02;
+        ctx.beginPath();
+        ctx.moveTo(0.27, -0.045);
+        ctx.lineTo(0.25 + len, -0.04 - len * 0.36);
+        ctx.stroke();
+        ctx.fillStyle = def.color;
+        ctx.fillRect(0.32, -0.09, 0.045, 0.022);
+      }
       // 灼烧余烬
       if (c.tint === 'flame' && c.t < 1.4) {
         ctx.fillStyle = 'rgba(255,150,70,' + (0.7 * (1 - c.t / 1.4)).toFixed(3) + ')';
@@ -4878,6 +5130,7 @@
       const flash = e.hurtT > 0 ? clamp(e.hurtT / 0.28, 0, 1) : 0;
       const col = e.inFlame ? '#ff9a4a' : def.color;
       const type = e.type;
+      const wKey = e.weapon || 'rifle';
       const sw = lay.shoulderW;
 
       // 地面阴影
@@ -5017,42 +5270,19 @@
         ctx.fill();
       }
 
-      // 步枪：沿 lay.gun 局部坐标绘制，枪口与 lay.muzzle 对齐
-      ctx.save();
-      ctx.translate(gun.x, gun.y);
-      ctx.rotate(gun.angle);
-      ctx.scale(gun.scaleX, 1);
-      const gs = gun.len / 0.5;
-      ctx.scale(gs, gs);
-      ctx.strokeStyle = 'rgba(8,11,10,0.9)';
-      ctx.lineWidth = 0.048;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0.56, 0);
-      ctx.stroke();
-      ctx.strokeStyle = '#c8cfc4';
-      ctx.lineWidth = 0.03;
-      ctx.beginPath();
-      ctx.moveTo(0.02, 0);
-      ctx.lineTo(0.56, 0);
-      ctx.stroke();
-      ctx.fillStyle = '#202824';
-      ctx.fillRect(0, -0.026, 0.115, 0.052);
-      ctx.fillRect(0.185, 0.02, 0.036, 0.09);
-      ctx.fillStyle = col;
-      ctx.fillRect(0.215, -0.04, 0.06, 0.016);
-      if (lay.recoil > 0.01) {
-        const rk = clamp(lay.recoil, 0, 1);
-        const mx = 0.565;
-        ctx.fillStyle = 'rgba(255,200,100,0.3)';
+      // 随机武器外观：步枪 / 手枪 / 指甲盖枪 / 赤手空拳 / 大炮 / 核弹；枪口与 layout 对齐
+      const drawEnemyFlash = (mx, scale, bigColor) => {
+        if (lay.recoil <= 0.01) return;
+        const rk = clamp(lay.recoil, 0, 1) * scale;
+        ctx.fillStyle = 'rgba(255,190,95,' + (0.3 * Math.min(1, scale)).toFixed(3) + ')';
         ctx.beginPath();
-        ctx.arc(mx + 0.03, 0, 0.07 * (0.6 + rk * 0.6), 0, TAU);
+        ctx.arc(mx + 0.03 * scale, 0, 0.075 * rk, 0, TAU);
         ctx.fill();
-        ctx.fillStyle = '#ffcf6e';
+        ctx.fillStyle = bigColor || '#ffcf6e';
         ctx.beginPath();
         for (let k = 0; k < 8; k++) {
           const ang = k * TAU / 8 + 0.25;
-          const len = (k % 2 === 0 ? 0.11 : 0.05) * (0.65 + rk * 0.45);
+          const len = (k % 2 === 0 ? 0.11 : 0.05) * rk;
           const px = mx + Math.cos(ang) * len;
           const py = Math.sin(ang) * len * 0.72;
           if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
@@ -5061,26 +5291,160 @@
         ctx.fill();
         ctx.fillStyle = '#fff8dc';
         ctx.beginPath();
-        ctx.arc(mx + 0.012, 0, 0.026, 0, TAU);
+        ctx.arc(mx + 0.012 * scale, 0, 0.026 * Math.min(1.5, scale), 0, TAU);
         ctx.fill();
+      };
+
+      if (wKey === 'fists') {
+        // 赤手空拳：画出放大的拳头与挥拳轨迹
+        for (const hand of [gripHand, foreHand]) {
+          ctx.fillStyle = flash > 0.35 ? '#ffffff' : '#d9d2bd';
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 0.016;
+          ctx.beginPath();
+          ctx.arc(hand.x, hand.y, 0.055, 0, TAU);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(120,100,80,0.5)';
+          ctx.fillRect(hand.x - 0.03, hand.y - 0.045, 0.06, 0.016);
+        }
+        if (lay.recoil > 0.01 || e.attackPhase === 2) {
+          ctx.strokeStyle = 'rgba(255,196,120,0.85)';
+          ctx.lineWidth = 0.02;
+          ctx.beginPath();
+          ctx.arc(0, -0.6, 0.22 + lay.recoil * 0.08, -0.9, 0.9);
+          ctx.stroke();
+        }
+      } else {
+        ctx.save();
+        ctx.translate(gun.x, gun.y);
+        ctx.rotate(gun.angle);
+        ctx.scale(gun.scaleX, 1);
+        const L = gun.len;
+        if (wKey === 'pistol') {
+          ctx.fillStyle = '#2b3430';
+          ctx.strokeStyle = '#0c110f';
+          ctx.lineWidth = 0.014;
+          roundRectPath(ctx, 0.02, -0.032, L - 0.02, 0.052, 0.012);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#1b221e';
+          ctx.beginPath();
+          ctx.moveTo(0.03, 0.02); ctx.lineTo(0.09, 0.02); ctx.lineTo(0.075, 0.1); ctx.lineTo(0.01, 0.1);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.fillRect(L - 0.08, -0.038, 0.05, 0.01);
+          drawEnemyFlash(L, 0.7);
+        } else if (wKey === 'nail') {
+          // 指甲盖大小的袖珍枪
+          ctx.fillStyle = '#f0c75e';
+          ctx.strokeStyle = '#101410';
+          ctx.lineWidth = 0.014;
+          roundRectPath(ctx, 0, -0.026, L, 0.052, 0.014);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#263028';
+          ctx.fillRect(0.008, 0.022, 0.016, 0.042);
+          // 微光星点让它在火柴人手里可辨认
+          ctx.strokeStyle = 'rgba(255,236,160,0.85)';
+          ctx.lineWidth = 0.01;
+          ctx.beginPath();
+          ctx.moveTo(L + 0.022, -0.036); ctx.lineTo(L + 0.022, 0.036);
+          ctx.moveTo(L - 0.014, 0); ctx.lineTo(L + 0.058, 0);
+          ctx.stroke();
+          drawEnemyFlash(L, 0.36);
+        } else if (wKey === 'cannon') {
+          // 大口径粗管炮
+          ctx.strokeStyle = '#0d1210';
+          ctx.lineWidth = 0.115;
+          ctx.beginPath();
+          ctx.moveTo(-0.02, 0); ctx.lineTo(L, 0);
+          ctx.stroke();
+          ctx.strokeStyle = '#49564f';
+          ctx.lineWidth = 0.084;
+          ctx.beginPath();
+          ctx.moveTo(-0.02, 0); ctx.lineTo(L - 0.02, 0);
+          ctx.stroke();
+          ctx.fillStyle = '#1c241f';
+          ctx.fillRect(-0.02, -0.075, 0.12, 0.15);
+          ctx.fillRect(L - 0.05, -0.072, 0.05, 0.144);
+          ctx.fillStyle = col;
+          ctx.fillRect(0.12, -0.058, 0.08, 0.116);
+          drawEnemyFlash(L, 1.85, '#ffb85c');
+        } else if (wKey === 'nuke') {
+          // 核弹头导弹：橄榄弹体 + 黄色危险环 + 辐射标志
+          if (e.attackPhase === 1) {
+            ctx.fillStyle = 'rgba(255,110,70,' + (0.18 + 0.14 * Math.sin(this.time * 16)).toFixed(3) + ')';
+            ctx.beginPath();
+            ctx.arc(L * 0.5, 0, 0.22, 0, TAU);
+            ctx.fill();
+          }
+          ctx.fillStyle = '#46543a';
+          ctx.strokeStyle = '#121810';
+          ctx.lineWidth = 0.018;
+          const bodyEnd = Math.max(0.2, L - 0.1);
+          roundRectPath(ctx, 0, -0.07, bodyEnd, 0.14, 0.05);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#e0b84c';
+          ctx.fillRect(L * 0.2, -0.07, 0.035, 0.14);
+          ctx.fillRect(bodyEnd - 0.055, -0.07, 0.03, 0.14);
+          // 鼻锥（锥尖与枪口坐标严格一致）
+          ctx.beginPath();
+          ctx.moveTo(bodyEnd, -0.07);
+          ctx.lineTo(L, 0);
+          ctx.lineTo(bodyEnd, 0.07);
+          ctx.closePath();
+          ctx.fillStyle = '#9b4a35';
+          ctx.fill(); ctx.stroke();
+          // 三叶辐射符号（简化三圆环）
+          ctx.fillStyle = '#e0b84c';
+          ctx.beginPath();
+          ctx.arc(L * 0.42, 0, 0.045, 0, TAU);
+          ctx.fill();
+          ctx.fillStyle = '#12150f';
+          for (let r = 0; r < 3; r++) {
+            const a = -Math.PI / 2 + r * TAU / 3;
+            ctx.beginPath();
+            ctx.arc(L * 0.42 + Math.cos(a) * 0.021, Math.sin(a) * 0.021, 0.016, 0, TAU);
+            ctx.fill();
+          }
+          drawEnemyFlash(L, 1.6, '#e6a8ff');
+        } else {
+          // 默认步枪
+          ctx.strokeStyle = 'rgba(8,11,10,0.9)';
+          ctx.lineWidth = 0.048;
+          ctx.beginPath();
+          ctx.moveTo(0, 0); ctx.lineTo(L, 0);
+          ctx.stroke();
+          ctx.strokeStyle = '#c8cfc4';
+          ctx.lineWidth = 0.03;
+          ctx.beginPath();
+          ctx.moveTo(0.02, 0); ctx.lineTo(L, 0);
+          ctx.stroke();
+          ctx.fillStyle = '#202824';
+          ctx.fillRect(0, -0.026, 0.115, 0.052);
+          ctx.fillRect(0.185, 0.02, 0.036, 0.09);
+          ctx.fillStyle = col;
+          ctx.fillRect(0.215, -0.04, 0.06, 0.016);
+          drawEnemyFlash(L, 1.0);
+        }
+        ctx.restore();
       }
-      ctx.restore();
-      // 瞄准时正对镜头的枪口圈
-      if (lay.aiming) {
+      // 瞄准时正对镜头的枪口圈（赤手空拳除外）
+      if (lay.aiming && wKey !== 'fists') {
         const mz = gun.muzzle;
+        const mr = wKey === 'nail' ? 0.016 : (wKey === 'pistol' ? 0.028 : (wKey === 'cannon' ? 0.056 : 0.042));
         ctx.strokeStyle = 'rgba(5,12,17,0.85)';
-        ctx.lineWidth = 0.05;
+        ctx.lineWidth = mr * 1.1;
         ctx.beginPath();
-        ctx.arc(mz.x, mz.y, 0.042, 0, TAU);
+        ctx.arc(mz.x, mz.y, mr, 0, TAU);
         ctx.stroke();
         ctx.strokeStyle = lay.recoil > 0.05 ? '#fff3c4' : hexToRgba(col, 0.92);
-        ctx.lineWidth = 0.022;
+        ctx.lineWidth = mr * 0.5;
         ctx.beginPath();
-        ctx.arc(mz.x, mz.y, 0.042, 0, TAU);
+        ctx.arc(mz.x, mz.y, mr, 0, TAU);
         ctx.stroke();
         ctx.fillStyle = '#040b10';
         ctx.beginPath();
-        ctx.arc(mz.x, mz.y, 0.024, 0, TAU);
+        ctx.arc(mz.x, mz.y, mr * 0.55, 0, TAU);
         ctx.fill();
       }
 
@@ -5163,15 +5527,23 @@
       const prog = clamp(lay.aimProg, 0, 1);
       ctx.save();
       ctx.globalAlpha = 0.2 + 0.36 * prog;
-      ctx.strokeStyle = hexToRgba(col, 0.9);
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([6, 7]);
-      ctx.lineDashOffset = -(this.time * 90) % 13;
-      ctx.beginPath();
-      ctx.moveTo(lay.muzzleX, lay.muzzleY);
-      ctx.lineTo(VIEW_W / 2, VIEW_H / 2 + 46);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      const wKey = b.e.weapon || 'rifle';
+      ctx.strokeStyle = hexToRgba(wKey === 'nuke' ? '#ffae66' : col, 0.9);
+      ctx.lineWidth = wKey === 'nuke' ? 3.2 : (wKey === 'cannon' ? 2.4 : 1.6);
+      if (wKey !== 'fists') {
+        ctx.setLineDash([6, 7]);
+        ctx.lineDashOffset = -(this.time * 90) % 13;
+        ctx.beginPath();
+        ctx.moveTo(lay.muzzleX, lay.muzzleY);
+        ctx.lineTo(VIEW_W / 2, VIEW_H / 2 + 46);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        // 近战拳头：在胸前画红色攻击弧线提示
+        ctx.beginPath();
+        ctx.arc(lay.cx, lay.chestY, lay.w * 0.62, -0.6, 0.6);
+        ctx.stroke();
+      }
 
       const cx = lay.cx;
       const cy = lay.chestY;
@@ -5281,6 +5653,21 @@
       ctx.fillText(e.letter, 0, r * 0.04);
       ctx.restore();
 
+      // 非默认武器名称小标签：让指甲盖、拳头、大炮、核弹一眼可辨
+      const ewId = e.weapon || 'rifle';
+      if (ewId !== 'rifle' && ENEMY_WEAPONS[ewId]) {
+        ctx.save();
+        ctx.font = '700 11px ' + FONT_UI;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(4,10,14,0.85)';
+        const tag = ENEMY_WEAPONS[ewId].name;
+        ctx.strokeText(tag, bx + shakeX, by - ringR - 8);
+        ctx.fillStyle = ewId === 'nuke' ? '#ffae66' : col;
+        ctx.fillText(tag, bx + shakeX, by - ringR - 8);
+        ctx.restore();
+      }
       if (e.hp < e.maxHp - 0.01) {
         const bw = Math.max(48, r * 2.3);
         const bh = 5;
@@ -5448,11 +5835,13 @@
       const axisX = vx / vl;
       const axisY = vy / vl;
       const recoil = this.recoilT > 0 ? Math.sin((1 - this.recoilT / 0.18) * Math.PI) : 0;
-      const kick = recoil * 15;
+      const wDef = PLAYER_WEAPONS.find(w => w.id === this.weaponId) || PLAYER_WEAPONS[1];
+      const rk = wDef.recoil || 1;
+      const kick = recoil * 15 * rk;
       const offX = bobX - axisX * kick;
       const offY = bobY - axisY * kick;
       const hipMuzzle = { x: M0X + offX, y: M0Y + offY };
-      const adsMuzzle = { x: RETICLE_X, y: RETICLE_Y + 34 + recoil * 12 };
+      const adsMuzzle = { x: RETICLE_X, y: RETICLE_Y + 34 + recoil * 12 * rk };
       const muzzle = {
         x: hipMuzzle.x + (adsMuzzle.x - hipMuzzle.x) * ads,
         y: hipMuzzle.y + (adsMuzzle.y - hipMuzzle.y) * ads
@@ -5489,69 +5878,25 @@
       return g;
     }
 
-    // 结束当前瞄准：flush=true 时把尚未表现的击倒特效补在目标当前投影处
+    // 结束当前瞄准：flush=true 时把尚未表现的击倒特效与击杀音效补齐
     _clearAim(session, flush) {
       const a = this.aim;
       if (a && flush && a.pendingKill && session) {
         const info = this._enemyScreenInfo(a.pendingKill.type, a.pendingKill.x, a.pendingKill.y, session);
         info.playerX = session.player.x;
         this._emitKillVisual(a.pendingKill, info);
+        if (this.onAimKill) this.onAimKill(a.pendingKill.cause);
+        a.pendingKill = null;
       }
       this.aim = null;
-      this.adsLevel = 0;
-      this.sightOpenLevel = 0;
+      this.adsLevel = 0.95;
+      this.sightOpenLevel = 1;
       this.viewYaw = 0;
       this.viewPitchPx = 0;
+      this.preTargetId = null;
     }
 
-    // 按当前瞄准进度更新举枪、镜盖与视角偏移
-    _applyAimVisuals() {
-      const a = this.aim;
-      if (!a) {
-        this.adsLevel = 0;
-        this.sightOpenLevel = 0;
-        return;
-      }
-      const t = a.t;
-      if (t < a.raiseEnd) {
-        const u = clamp(t / a.raiseEnd, 0, 1);
-        const e = 1 - Math.pow(1 - u, 3);
-        this.adsLevel = a.adsStart + (1 - a.adsStart) * e;
-        // 按最短角差转向，即使从一侧 100° 转到另一侧 -100° 也不会绕远路
-        this.viewYaw = a.yawStart + angleDiff(a.yawTarget, a.yawStart) * e;
-        this.viewPitchPx = a.pitchStart + (a.pitchTarget - a.pitchStart) * e;
-        const so = clamp(t / Math.max(0.001, a.raiseEnd * 0.85), 0, 1);
-        this.sightOpenLevel = a.sightStart + (1 - a.sightStart) * (1 - Math.pow(1 - so, 3));
-      } else if (t < a.holdEnd) {
-        this.adsLevel = 1;
-        this.sightOpenLevel = 1;
-        this.viewYaw = a.yawTarget;
-        this.viewPitchPx = a.pitchTarget;
-      } else if (t < a.total) {
-        const u = clamp((t - a.holdEnd) / Math.max(0.001, a.total - a.holdEnd), 0, 1);
-        const e = u * u * (3 - 2 * u);
-        this.adsLevel = 1 - e;
-        this.sightOpenLevel = clamp(1 - u * 2.4, 0, 1);
-        // 收枪但不回正水平朝向：视角保持上次瞄准的方向
-        this.viewYaw = a.yawTarget;
-        this.viewPitchPx = a.pitchTarget * (1 - e);
-      } else {
-        this.adsLevel = 0;
-        this.sightOpenLevel = 0;
-        this.viewYaw = a.yawTarget;
-        this.viewPitchPx = 0;
-      }
-    }
-
-    // 举枪瞄准：视角转向目标使胸口投影落到红点锚点，随后开火
-    _startAim(worldX, worldY, type, kind, ghost, targetId, session) {
-      const prevAds = this.adsLevel;
-      const prevSight = this.sightOpenLevel;
-      const prevYaw = this.viewYaw;
-      const prevPitch = this.viewPitchPx;
-      this._clearAim(session, true);
-      this.viewYaw = prevYaw;
-      this.viewPitchPx = prevPitch;
+    _targetAimAngles(worldX, worldY, type, session) {
       const p = session.player;
       const dx = worldX - p.x;
       const dy = worldY - p.y;
@@ -5559,7 +5904,78 @@
       const hf = type === 'swift' ? 1.06 : (type === 'bulwark' ? 1.24 : 1.14);
       const yawTarget = angleDiff(Math.atan2(dy, dx), p.angle);
       const pitchTarget = RETICLE_Y - VIEW_H / 2 - (0.5 - 0.64 * hf) * (VIEW_H / dist);
+      return { yawTarget, pitchTarget, dist, heightFactor: hf };
+    }
+
+    _pickPreTarget(session) {
+      if (!session || !session.enemies || !session.enemies.length) return null;
+      const p = session.player;
+      const visibleTargets = [];
+      for (const e of session.enemies) {
+        if (!e || !e.alive) continue;
+        if (session.map && !session.map.hasLineOfSight(p.x, p.y, e.x, e.y)) continue;
+        const threat = (e.attackPhase === 1 || e.attackPhase === 2) ? 0 : 1;
+        const d = Math.hypot(e.x - p.x, e.y - p.y);
+        visibleTargets.push({ e, threat, d });
+      }
+      if (!visibleTargets.length) return null;
+      visibleTargets.sort((a, b) => a.threat - b.threat || a.d - b.d || a.e.id - b.e.id);
+      const best = visibleTargets[0];
+      const current = visibleTargets.find(v => v.e.id === this.preTargetId);
+      if (current) {
+        // 新出现的威胁立即抢占；同级目标只有明显更近（超过 0.8 格）才切换，防止镜头抖动
+        if (current.threat === best.threat && current.d - best.d < 0.8) return current.e;
+      }
+      return best.e;
+    }
+
+    // 按当前切目标进度更新视角偏移；红点镜在整场对局中保持开启
+    _applyAimVisuals() {
+      const a = this.aim;
+      if (!a) {
+        this.adsLevel = Math.max(this.adsLevel, 0.95);
+        this.sightOpenLevel = 1;
+        return;
+      }
+      const t = a.t;
+      if (t < a.raiseEnd) {
+        const u = clamp(t / Math.max(0.001, a.raiseEnd), 0, 1);
+        const e = 1 - Math.pow(1 - u, 3);
+        this.adsLevel = Math.min(1, Math.max(a.adsStart, 0.88) + (1 - Math.max(a.adsStart, 0.88)) * e);
+        this.viewYaw = a.yawStart + angleDiff(a.yawTarget, a.yawStart) * e;
+        this.viewPitchPx = a.pitchStart + (a.pitchTarget - a.pitchStart) * e;
+        this.sightOpenLevel = 1;
+      } else {
+        this.adsLevel = 1;
+        this.sightOpenLevel = 1;
+        this.viewYaw = a.yawTarget;
+        this.viewPitchPx = a.pitchTarget;
+      }
+    }
+
+    // 当前预瞄锁定或已对准的目标下一帧直接开火；其他目标快速甩枪后开火
+    _startAim(worldX, worldY, type, kind, ghost, targetId, session) {
+      const prevAds = this.adsLevel;
+      const prevYaw = this.viewYaw;
+      const prevPitch = this.viewPitchPx;
+      const wasPreTarget = targetId != null && targetId === this.preTargetId;
+      this._clearAim(session, true);
+      this.viewYaw = prevYaw;
+      this.viewPitchPx = prevPitch;
+      this.preTargetId = targetId == null ? null : targetId;
+      const p = session.player;
+      const ang = this._targetAimAngles(worldX, worldY, type, session);
+      const aligned = wasPreTarget || (Math.abs(angleDiff(ang.yawTarget, prevYaw)) < 0.014 && Math.abs(prevPitch - ang.pitchTarget) < 2.5 && prevAds > 0.85);
+      if (aligned) {
+        this.viewYaw = ang.yawTarget;
+        this.viewPitchPx = ang.pitchTarget;
+      }
       this._aimSeq += 1;
+      const flyDur = kind === 'blade' ? 0 : ({ gl: 0.24, rpg: 0.2, atgm: 0.22, homing: 0.3, foil: 0.32 }[this.weaponId] || 0);
+      const fireAt = aligned ? 0.006 : 0.075;
+      const holdBase = aligned ? 0.05 : 0.13;
+      const holdEnd = flyDur ? Math.max(holdBase, fireAt + flyDur + 0.05) : holdBase;
+      const total = flyDur ? holdEnd + 0.06 : (aligned ? 0.16 : 0.26);
       this.aim = {
         seq: this._aimSeq, kind: kind || 'shoot',
         t: 0,
@@ -5567,14 +5983,26 @@
         targetId: targetId == null ? (ghost ? ghost.id : null) : targetId,
         ghost: ghost || null,
         playerX: p.x, playerY: p.y, baseAngle: p.angle,
-        dist, heightFactor: hf,
+        dist: ang.dist, heightFactor: ang.heightFactor,
         yawStart: prevYaw, pitchStart: prevPitch,
-        yawTarget, pitchTarget,
-        adsStart: clamp(prevAds, 0, 1), sightStart: clamp(prevSight, 0, 1),
-        raiseEnd: 0.09, fireAt: 0.11, holdEnd: 0.24, total: 0.48,
+        yawTarget: ang.yawTarget, pitchTarget: ang.pitchTarget,
+        adsStart: clamp(prevAds, 0, 1), sightStart: 1,
+        alignedStart: aligned,
+        raiseEnd: aligned ? 0.005 : 0.065,
+        fireAt,
+        holdEnd,
+        total,
         fired: false, pendingKill: null
       };
+      if (aligned) {
+        this.viewYaw = ang.yawTarget;
+        this.viewPitchPx = ang.pitchTarget;
+      }
       this._applyAimVisuals();
+      if (aligned) {
+        this.viewYaw = ang.yawTarget;
+        this.viewPitchPx = ang.pitchTarget;
+      }
     }
 
     // 在视角与瞄具完全对准的开火时刻，把延迟的击倒特效落到目标胸口
@@ -5594,6 +6022,7 @@
         chestX: sx, chestY: sy, playerX: a.playerX
       };
       this._emitKillVisual(data, info);
+      if (this.onAimKill) this.onAimKill(data.cause);
     }
 
     // 开火瞬间：从实际枪口生成曳光/抛壳/硝烟，并记录瞄具与目标的对准误差
@@ -5618,7 +6047,7 @@
       const target = { x: sx, y: chestY };
       const yawErr = angleDiff(Math.atan2(dy, dx), camAngle);
       this.lastShot = {
-        seq: a.seq, kind: a.kind,
+        seq: a.seq, kind: a.kind, weapon: this.weaponId,
         targetWorld: { x: +a.worldX.toFixed(3), y: +a.worldY.toFixed(3) },
         targetX: +sx.toFixed(2), targetY: +chestY.toFixed(2),
         sightX: +sightX.toFixed(2), sightY: +sightY.toFixed(2),
@@ -5649,29 +6078,79 @@
         a.ghost = null;
         return;
       }
-      this.muzzleT = 0.09;
+      const w = this.weaponId || 'rifle';
+      if (this.onWeaponFire) this.onWeaponFire(w, a.kind);
+      this.muzzleT = w === 'foil' ? 0 : 0.09;
       this.recoilT = 0.18;
       this.hitT = Math.max(this.hitT, 0.2);
-      this.heroFlashT = 0.09;
-      this.shake = Math.max(this.shake, 2.4);
-      this._pushEffect({
-        kind: 'heroShot', t: 0, ttl: 0.14,
-        x0: muzzle.x, y0: muzzle.y, x1: target.x, y1: target.y
-      });
-      this._pushEffect({
-        kind: 'smoke', t: 0, ttl: 0.5,
-        x: muzzle.x, y: muzzle.y,
-        vx: -16 - Math.random() * 18, vy: -24 - Math.random() * 14,
-        size: 14 + Math.random() * 8
-      });
-      const port = this._weaponPoint(pose, 232, -10);
-      this._pushEffect({
-        kind: 'shell', t: 0, ttl: 0.85,
-        x: port.x, y: port.y,
-        vx: 150 + Math.random() * 55, vy: -230 - Math.random() * 40,
-        rot: Math.random() * TAU, spin: 9 + Math.random() * 7, size: 6
-      });
-      this._emitAimKill(a, target.x, target.y);
+      this.heroFlashT = w === 'foil' ? 0 : 0.09;
+      this.shake = Math.max(this.shake, w === 'sniper' ? 5.5 : (w === 'autocannon' ? 4.5 : 2.4));
+
+      const pushShells = n => {
+        const port = this._weaponPoint(pose, 232, -10);
+        for (let i = 0; i < n; i++) {
+          this._pushEffect({
+            kind: 'shell', t: -i * 0.04, ttl: 0.85,
+            x: port.x, y: port.y,
+            vx: 150 + Math.random() * 55, vy: -230 - Math.random() * 40,
+            rot: Math.random() * TAU, spin: 9 + Math.random() * 7, size: 6
+          });
+        }
+      };
+      const pushSmoke = (size, sy) => {
+        this._pushEffect({
+          kind: 'smoke', t: 0, ttl: 0.55,
+          x: muzzle.x, y: sy == null ? muzzle.y : sy,
+          vx: -16 - Math.random() * 18, vy: -24 - Math.random() * 14,
+          size: size || 14
+        });
+      };
+      const launchY = Math.max(muzzle.y + 120, 540);
+      let delayedKill = false;
+      const pushDelayedProj = (subtype, dur, ttl, arc, curve, boomR, color, smokeSize) => {
+        const fx = { kind: 'proj', subtype, t: 0, dur, ttl, wx: a.worldX, wy: a.worldY, wtype: a.type, x0: muzzle.x, y0: launchY, x1: target.x, y1: target.y, arc, curve: curve || 0, boomR, color };
+        this._attachDelayedKill(fx, a);
+        this._pushEffect(fx);
+        pushSmoke(smokeSize, launchY - 12);
+        delayedKill = true;
+      };
+
+      if (w === 'pistol') {
+        this._pushEffect({ kind: 'beam', t: 0, ttl: 0.1, x0: muzzle.x, y0: Math.max(muzzle.y + 40, 445), x1: target.x, y1: target.y, color: '#ffd28a', width: 2.4 });
+        pushSmoke(9);
+      } else if (w === 'sniper') {
+        this._pushEffect({ kind: 'beam', t: 0, ttl: 0.3, x0: muzzle.x, y0: launchY, x1: target.x, y1: target.y, color: '#9eeeff', width: 5.5 });
+        this._pushEffect({ kind: 'boom', t: 0, ttl: 0.45, x: target.x, y: target.y, r: 62, color: '#9eeeff' });
+        pushShells(1);
+      } else if (w === 'gl') {
+        pushDelayedProj('gl', 0.24, 0.26, -95, 0, 96, '#d7b26a', 22);
+      } else if (w === 'rpg') {
+        pushDelayedProj('rpg', 0.2, 0.22, 0, 0, 118, '#d9966b', 28);
+      } else if (w === 'atgm') {
+        pushDelayedProj('atgm', 0.22, 0.24, -18, 0, 136, '#c99a72', 32);
+      } else if (w === 'homing') {
+        pushDelayedProj('homing', 0.3, 0.32, 0, 95, 104, '#83c8c0', 18);
+      } else if (w === 'autocannon') {
+        for (let i = 0; i < 3; i++) {
+          this._pushEffect({
+            kind: 'beam', t: 0, ttl: 0.12 + i * 0.05,
+            x0: muzzle.x + (i - 1) * 14, y0: launchY + (i - 1) * 5, x1: target.x + (i - 1) * 6, y1: target.y + (i - 1) * 4,
+            color: '#ffcf7d', width: 4.5
+          });
+        }
+        pushShells(3);
+        pushSmoke(20, launchY - 20);
+      } else if (w === 'foil') {
+        const fx = { kind: 'foil', t: 0, ttl: 0.85, killAt: 0.32, wx: a.worldX, wy: a.worldY, wtype: a.type, x: target.x, y: target.y, ghost: a.ghost || { type: a.type, id: a.seq } };
+        this._attachDelayedKill(fx, a);
+        this._pushEffect(fx);
+        delayedKill = true;
+      } else {
+        this._pushEffect({ kind: 'heroShot', t: 0, ttl: 0.16, x0: muzzle.x, y0: Math.max(muzzle.y + 60, 470), x1: target.x, y1: target.y });
+        pushSmoke(14);
+        pushShells(1);
+      }
+      if (!delayedKill) this._emitAimKill(a, target.x, target.y);
       a.ghost = null;
     }
 
@@ -5683,6 +6162,10 @@
     }
 
     _drawWeaponHip(pose) {
+      if (this.weaponId && this.weaponId !== 'rifle') {
+        this._drawWeaponHipOther(pose);
+        return;
+      }
       const ctx = this.ctx;
       const sg = this._staticGrads || (this._staticGrads = this._makeStaticGrads());
       const lift = pose.ads;
@@ -5893,6 +6376,295 @@
     }
 
     // 举枪 ADS 后视：红点镜居中于 RETICLE，镜盖翻开、红点亮起，下方为前伸枪身与手套
+    // 腰射/持枪侧视：非步枪武器外观剪影（+X 指向枪口）
+    _drawWeaponHipOther(pose) {
+      const ctx = this.ctx;
+      const wId = this.weaponId || 'rifle';
+      const wDef = PLAYER_WEAPONS.find(w => w.id === wId) || PLAYER_WEAPONS[0];
+      ctx.save();
+      ctx.translate(pose.offsetX, pose.offsetY);
+      ctx.translate(1160, 675);
+      ctx.rotate(-2.45);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      const dark = '#171e1b';
+      const mid = '#2d3832';
+      const light = '#48564d';
+      const olive = '#3f4d36';
+      const poly = (pts, fill, stroke, lw) => {
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]); else ctx.lineTo(pts[i][0], pts[i][1]);
+        }
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        if (stroke !== false) { ctx.strokeStyle = stroke || 'rgba(180,196,184,0.45)'; ctx.lineWidth = lw || 2; ctx.stroke(); }
+      };
+      const muzzleTip = x => {
+        if (this.muzzleT <= 0 || wId === 'foil') return;
+        const k = clamp(this.muzzleT / 0.09, 0, 1);
+        ctx.fillStyle = 'rgba(255,190,92,0.45)';
+        ctx.beginPath();
+        ctx.arc(x + 18 * k, 0, 58 * k, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#ffe9b0';
+        ctx.beginPath();
+        ctx.moveTo(x, -14 * k); ctx.lineTo(x + 74 * k, 0); ctx.lineTo(x, 14 * k);
+        ctx.closePath();
+        ctx.fill();
+      };
+      if (wId === 'pistol') {
+        poly([[-30, -16], [82, -18], [88, 6], [-26, 10]], mid, '#b8c4bc');
+        poly([[-18, 8], [10, 8], [4, 58], [-24, 56]], '#262e29', '#9aa8a0');
+        poly([[14, 8], [44, 10], [40, 32], [16, 32]], null, '#aab8b0', 2.5);
+        poly([[50, -26], [66, -26], [66, -16], [50, -16]], light, '#b8c4bc', 1.4);
+        muzzleTip(88);
+      } else if (wId === 'sniper') {
+        poly([[-110, -16], [60, -22], [80, 18], [-90, 28]], olive, '#b8c4bc');
+        ctx.strokeStyle = '#c4d0c8'; ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.moveTo(70, -6); ctx.lineTo(330, -6); ctx.stroke();
+        ctx.strokeStyle = dark; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(70, -6); ctx.lineTo(330, -6); ctx.stroke();
+        poly([[322, -12], [348, -12], [348, 1], [322, 1]], dark, '#c4d0c8', 1.5);
+        // 高倍镜筒
+        poly([[-25, -44], [118, -44], [126, -22], [-32, -22]], '#26332d', '#b8c4bc', 2);
+        ctx.fillStyle = '#1b2420';
+        ctx.fillRect(0, -22, 14, 8);
+        ctx.fillRect(82, -22, 14, 8);
+        // 两脚架
+        ctx.strokeStyle = '#2c3631'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(205, 6); ctx.lineTo(196, 58); ctx.moveTo(218, 6); ctx.lineTo(226, 58); ctx.stroke();
+        muzzleTip(348);
+      } else if (wId === 'gl') {
+        poly([[-85, -24], [150, -24], [160, 20], [-80, 24]], olive, '#b8c4bc');
+        ctx.fillStyle = '#2b3327'; ctx.strokeStyle = '#b8c4bc'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(28, 24, 36, 0, TAU); ctx.fill(); ctx.stroke();
+        poly([[150, -20], [224, -16], [224, 12], [150, 16]], mid, '#b8c4bc');
+        poly([[-80, 24], [-48, 24], [-52, 60], [-82, 60]], dark, '#9aa8a0');
+        muzzleTip(226);
+      } else if (wId === 'rpg') {
+        poly([[-105, -22], [230, -22], [230, 22], [-105, 22]], '#4d5b40', '#b8c4bc', 2.4);
+        poly([[-105, -22], [-135, -32], [-135, 32], [-105, 22]], mid, '#b8c4bc');
+        // 火箭弹头锥
+        poly([[205, -24], [262, -18], [302, 0], [262, 18], [205, 24]], '#5d7048', '#d7e0c8', 2);
+        ctx.fillStyle = '#d7b26a'; ctx.fillRect(40, -22, 14, 44);
+        poly([[-20, 22], [4, 22], [0, 60], [-24, 60]], dark, '#9aa8a0');
+        muzzleTip(302);
+      } else if (wId === 'atgm') {
+        poly([[-110, -30], [265, -30], [265, 28], [-110, 28]], '#394633', '#b8c4bc', 2.5);
+        ctx.fillStyle = '#d7b26a'; ctx.fillRect(40, -30, 16, 58);
+        poly([[265, -24], [286, -24], [286, 22], [265, 22]], '#202820', '#b8c4bc');
+        poly([[10, -30], [110, -30], [110, -46], [10, -46]], '#26322a', '#b8c4bc');
+        poly([[-30, 28], [0, 28], [-4, 68], [-34, 68]], dark, '#9aa8a0');
+        muzzleTip(288);
+      } else if (wId === 'homing') {
+        poly([[-95, -24], [245, -24], [245, 24], [-95, 24]], '#2e4848', '#b8c4bc', 2.4);
+        poly([[245, -24], [285, -14], [292, 0], [285, 14], [245, 24]], '#3c6668', '#b8c4bc', 2);
+        ctx.fillStyle = '#83c8c0';
+        ctx.beginPath(); ctx.arc(282, 0, 9, 0, TAU); ctx.fill();
+        // 尾翼
+        poly([[-70, -24], [-45, -52], [-30, -52], [-35, -24]], mid, '#b8c4bc');
+        poly([[-70, 24], [-45, 52], [-30, 52], [-35, 24]], mid, '#b8c4bc');
+        muzzleTip(292);
+      } else if (wId === 'autocannon') {
+        // 三根并排粗炮管
+        for (const oy of [-16, 0, 16]) {
+          ctx.strokeStyle = dark; ctx.lineWidth = 16;
+          ctx.beginPath(); ctx.moveTo(-20, oy); ctx.lineTo(295, oy); ctx.stroke();
+          ctx.strokeStyle = '#5c5545'; ctx.lineWidth = 9;
+          ctx.beginPath(); ctx.moveTo(-20, oy); ctx.lineTo(295, oy); ctx.stroke();
+        }
+        poly([[-90, -36], [40, -38], [56, 38], [-88, 40]], '#353b35', '#b8c4bc', 2.4);
+        poly([[-30, 40], [50, 40], [44, 96], [-36, 96]], '#5a4c32', '#b8c4bc', 2);
+        muzzleTip(295);
+      } else if (wId === 'foil') {
+        // 二向箔手持发射器与悬浮二维薄片
+        poly([[-70, -20], [-10, -26], [-10, 30], [-70, 26]], '#263b45', '#9ad8ff', 2.4);
+        poly([[-50, 26], [-20, 26], [-26, 80], [-56, 80]], '#1e2d35', '#9ad8ff');
+        ctx.save();
+        ctx.globalAlpha = 0.8 + 0.2 * Math.sin(this.time * 6);
+        ctx.fillStyle = 'rgba(140,225,255,0.18)';
+        ctx.strokeStyle = '#9ad8ff';
+        ctx.lineWidth = 2.6;
+        ctx.fillRect(-10, -62, 230, 116);
+        ctx.strokeRect(-10, -62, 230, 116);
+        ctx.strokeStyle = 'rgba(160,235,255,0.28)';
+        ctx.lineWidth = 1;
+        for (let y = -52; y < 50; y += 14) {
+          ctx.beginPath(); ctx.moveTo(-8, y); ctx.lineTo(218, y); ctx.stroke();
+        }
+        ctx.restore();
+      }
+      // 手部
+      ctx.fillStyle = '#252d28';
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.lineWidth = 2;
+      roundRectPath(ctx, -44, 22, 42, 28, 10); ctx.fill(); ctx.stroke();
+      if (wId !== 'pistol' && wId !== 'foil') { roundRectPath(ctx, 90, 14, 44, 28, 10); ctx.fill(); ctx.stroke(); }
+      // 枪身铭牌色条
+      ctx.fillStyle = wDef.color;
+      ctx.fillRect(-55, -12, 36, 4);
+      ctx.restore();
+    }
+
+    // 非步枪武器的 ADS 背板造型：在保持红点中心不变的前提下让每把武器外观明显不同
+    _drawWeaponAdsBackdrop(ctx, rx, ry, introY, rec, wId) {
+      ctx.save();
+      ctx.translate(0, introY + rec * 10);
+      const steel = ctx.createLinearGradient(0, ry + 54, 0, ry + 340);
+      steel.addColorStop(0, '#3a443e');
+      steel.addColorStop(1, '#161c19');
+      // 镜片可视区约为 ry-53 到 ry+53、rx±58：中心结构一律从 ry+55 以下起画，粗管放两侧镜框外
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      if (wId === 'pistol') {
+        ctx.fillStyle = '#2c3430';
+        ctx.strokeStyle = '#0e1311';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(rx - 34, ry + 55); ctx.lineTo(rx + 34, ry + 55);
+        ctx.lineTo(rx + 52, ry + 170); ctx.lineTo(rx - 52, ry + 170);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#222925';
+        roundRectPath(ctx, rx - 62, ry + 135, 124, 110, 26);
+        ctx.fill(); ctx.stroke();
+      } else if (wId === 'sniper') {
+        // 狙击枪托与散热护木在镜下延伸，两侧调节旋钮与两脚架增强轮廓
+        ctx.fillStyle = '#2a332d';
+        ctx.strokeStyle = '#111613';
+        ctx.lineWidth = 3;
+        roundRectPath(ctx, rx - 44, ry + 55, 88, 210, 12);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#46554b';
+        for (let k = 0; k < 4; k++) ctx.fillRect(rx - 38, ry + 72 + k * 30, 76, 7);
+        ctx.fillStyle = '#26332d';
+        roundRectPath(ctx, rx - 112, ry - 14, 24, 56, 7);
+        ctx.fill(); ctx.stroke();
+        roundRectPath(ctx, rx + 88, ry - 14, 24, 56, 7);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = steel;
+        ctx.beginPath();
+        ctx.moveTo(rx - 52, ry + 180); ctx.lineTo(rx + 52, ry + 180);
+        ctx.lineTo(rx + 110, ry + 360); ctx.lineTo(rx - 110, ry + 360);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#39463f';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(rx - 78, ry + 195); ctx.lineTo(rx - 152, ry + 345);
+        ctx.moveTo(rx + 78, ry + 195); ctx.lineTo(rx + 152, ry + 345);
+        ctx.stroke();
+      } else if (wId === 'gl') {
+        ctx.fillStyle = '#2b3327';
+        ctx.beginPath();
+        ctx.moveTo(rx - 70, ry + 55); ctx.lineTo(rx + 70, ry + 55);
+        ctx.lineTo(rx + 145, ry + 340); ctx.lineTo(rx - 145, ry + 340);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#414b3b';
+        ctx.strokeStyle = '#121710';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(rx, ry + 170, 96, 0, TAU);
+        ctx.fill(); ctx.stroke();
+        for (let k = 0; k < 6; k++) {
+          const a = k * TAU / 6;
+          ctx.fillStyle = '#232a20';
+          ctx.beginPath();
+          ctx.arc(rx + Math.cos(a) * 58, ry + 170 + Math.sin(a) * 58, 18, 0, TAU);
+          ctx.fill();
+        }
+      } else if (wId === 'rpg') {
+        ctx.fillStyle = '#3b4734';
+        ctx.strokeStyle = '#141a12';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(rx - 86, ry + 55); ctx.lineTo(rx + 86, ry + 55);
+        ctx.lineTo(rx + 195, ry + 360); ctx.lineTo(rx - 195, ry + 360);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#d7b26a';
+        ctx.fillRect(rx - 104, ry + 130, 208, 12);
+        ctx.fillRect(rx - 138, ry + 220, 276, 12);
+      } else if (wId === 'atgm') {
+        ctx.fillStyle = '#333d2f';
+        ctx.strokeStyle = '#121711';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(rx - 105, ry + 55); ctx.lineTo(rx + 105, ry + 55);
+        ctx.lineTo(rx + 235, ry + 360); ctx.lineTo(rx - 235, ry + 360);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#c99a72';
+        for (let k = 0; k < 3; k++) ctx.fillRect(rx - 130 + k * 90, ry + 165, 56, 10);
+        ctx.fillStyle = '#20271e';
+        ctx.fillRect(rx - 155, ry + 104, 310, 28);
+      } else if (wId === 'homing') {
+        ctx.fillStyle = '#2a3c3a';
+        ctx.strokeStyle = '#101a19';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(rx - 92, ry + 55); ctx.lineTo(rx + 92, ry + 55);
+        ctx.lineTo(rx + 180, ry + 350); ctx.lineTo(rx - 180, ry + 350);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#5ba8b0';
+        ctx.beginPath();
+        ctx.arc(rx - 118, ry + 135, 34, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(200,250,255,0.45)';
+        ctx.beginPath();
+        ctx.arc(rx - 126, ry + 126, 12, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#83c8c0';
+        ctx.fillRect(rx + 92, ry + 108, 46, 18);
+      } else if (wId === 'autocannon') {
+        // 三管布局：左右两管在镜框外侧，中间炮管从镜片下沿以下伸出
+        ctx.fillStyle = '#3b3428';
+        ctx.strokeStyle = '#15120d';
+        ctx.lineWidth = 4;
+        for (const ox of [-112, 112]) {
+          roundRectPath(ctx, rx + ox - 20, ry - 24, 40, 300, 10);
+          ctx.fill(); ctx.stroke();
+        }
+        roundRectPath(ctx, rx - 24, ry + 55, 48, 250, 10);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = steel;
+        ctx.fillRect(rx - 110, ry + 55, 220, 26);
+        ctx.fillStyle = '#6e5b38';
+        roundRectPath(ctx, rx - 215, ry + 120, 110, 120, 14);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#d7b26a';
+        ctx.fillRect(rx - 205, ry + 148, 90, 18);
+      } else if (wId === 'foil') {
+        // 二向箔：光框环绕视野但不画遮挡目标的内部网格线
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(rx, ry, 110, rx, ry, 320);
+        g.addColorStop(0, 'rgba(130,220,255,0)');
+        g.addColorStop(1, 'rgba(130,220,255,0.18)');
+        ctx.fillStyle = g;
+        ctx.fillRect(rx - 300, ry - 260, 600, 560);
+        ctx.strokeStyle = 'rgba(150,230,255,0.72)';
+        ctx.lineWidth = 2.2;
+        ctx.strokeRect(rx - 205, ry - 150, 410, 300);
+        ctx.restore();
+        ctx.fillStyle = '#26343c';
+        ctx.strokeStyle = '#8fd8ff';
+        ctx.lineWidth = 2.4;
+        roundRectPath(ctx, rx - 248, ry - 55, 34, 190, 8);
+        ctx.fill(); ctx.stroke();
+        roundRectPath(ctx, rx + 214, ry - 55, 34, 190, 8);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = steel;
+        roundRectPath(ctx, rx - 55, ry + 90, 110, 260, 20);
+        ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     _drawWeaponAds(pose) {
       const ctx = this.ctx;
       const a = clamp(pose.ads, 0, 1);
@@ -5909,6 +6681,8 @@
       ctx.lineCap = 'round';
 
       // 下方枪身（透视收缩的导轨/护木与双手），只随呼吸与后坐轻微摆动
+      const wId = this.weaponId || 'rifle';
+      if (wId === 'rifle') {
       const by = introY + swayY + rec * 12;
       const bx = swayX;
       ctx.save();
@@ -5919,8 +6693,8 @@
       bodyGrad.addColorStop(1, '#111514');
       ctx.fillStyle = bodyGrad;
       ctx.beginPath();
-      ctx.moveTo(rx - 58, ry + 42);
-      ctx.lineTo(rx + 58, ry + 42);
+      ctx.moveTo(rx - 58, ry + 55);
+      ctx.lineTo(rx + 58, ry + 55);
       ctx.lineTo(rx + 150, ry + 240);
       ctx.lineTo(rx + 215, 730);
       ctx.lineTo(rx - 215, 730);
@@ -5933,7 +6707,7 @@
       // 向镜头延伸的导轨肋条
       for (let k = 0; k < 5; k++) {
         const t = k / 4;
-        const y = ry + 52 + t * 150;
+        const y = ry + 62 + t * 150;
         const hw = 40 + t * 74;
         ctx.fillStyle = 'rgba(8,11,10,0.55)';
         ctx.fillRect(rx - hw, y, hw * 2, 6 + t * 5);
@@ -5984,10 +6758,14 @@
         ctx.stroke();
       }
       ctx.restore();
+      }
+      if (wId !== 'rifle') this._drawWeaponAdsBackdrop(ctx, rx, ry, introY, rec, wId);
 
       // 红点镜：居中于锚点，不随呼吸偏移，保证红点恒定压在目标胸口
       ctx.save();
       ctx.translate(rx, ry + introY);
+      const opticScale = wId === 'pistol' ? 0.76 : (wId === 'sniper' ? 1.0 : 0.88);
+      if (opticScale !== 1) ctx.scale(opticScale, opticScale);
       // 镜座
       ctx.fillStyle = '#121715';
       ctx.beginPath();
@@ -6005,21 +6783,40 @@
       frameGrad.addColorStop(0, '#3a423c');
       frameGrad.addColorStop(0.45, '#232a26');
       frameGrad.addColorStop(1, '#151a17');
+      const traceOuter = () => {
+        ctx.moveTo(-56, -74);
+        ctx.lineTo(56, -74);
+        ctx.quadraticCurveTo(82, -72, 84, -44);
+        ctx.lineTo(84, 44);
+        ctx.quadraticCurveTo(82, 72, 56, 74);
+        ctx.lineTo(-56, 74);
+        ctx.quadraticCurveTo(-82, 72, -84, 44);
+        ctx.lineTo(-84, -44);
+        ctx.quadraticCurveTo(-82, -72, -56, -74);
+        ctx.closePath();
+      };
+      const traceInner = () => {
+        const x = -66, y = -60, w = 132, h = 120, r = 18;
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+      };
+      // 外框只画金属环，必须用 evenodd 挖空镜片窗口，不能实心盖住镜片后的场景
       ctx.fillStyle = frameGrad;
       ctx.beginPath();
-      ctx.moveTo(-56, -74);
-      ctx.lineTo(56, -74);
-      ctx.quadraticCurveTo(82, -72, 84, -44);
-      ctx.lineTo(84, 44);
-      ctx.quadraticCurveTo(82, 72, 56, 74);
-      ctx.lineTo(-56, 74);
-      ctx.quadraticCurveTo(-82, 72, -84, 44);
-      ctx.lineTo(-84, -44);
-      ctx.quadraticCurveTo(-82, -72, -56, -74);
-      ctx.closePath();
-      ctx.fill();
+      traceOuter();
+      traceInner();
+      ctx.fill('evenodd');
       ctx.strokeStyle = 'rgba(6,9,8,0.85)';
       ctx.lineWidth = 3;
+      ctx.beginPath();
+      traceOuter();
+      ctx.stroke();
+      ctx.beginPath();
+      traceInner();
       ctx.stroke();
       ctx.strokeStyle = 'rgba(196,204,184,0.22)';
       ctx.lineWidth = 1.4;
@@ -6041,27 +6838,26 @@
       roundRectPath(ctx, -42, -86, 84, 14, 5);
       ctx.fill();
       ctx.stroke();
-      // 镜片
-      const lensGrad = ctx.createRadialGradient(0, 0, 6, 0, 0, 76);
-      const lensBright = 0.18 + open * 0.5;
-      lensGrad.addColorStop(0, 'rgba(182,214,204,' + (0.08 + lensBright * 0.22).toFixed(3) + ')');
-      lensGrad.addColorStop(0.55, 'rgba(38,54,52,' + (0.34 + lensBright * 0.3).toFixed(3) + ')');
-      lensGrad.addColorStop(1, 'rgba(5,9,9,0.88)');
+      // 高透镜片：极轻微青绿镀膜反光，不遮挡镜片后的火柴人与字母
+      const lensGrad = ctx.createRadialGradient(0, 0, 8, 0, 0, 76);
+      lensGrad.addColorStop(0, 'rgba(170,230,215,0.025)');
+      lensGrad.addColorStop(0.7, 'rgba(110,190,175,0.045)');
+      lensGrad.addColorStop(1, 'rgba(35,75,68,0.14)');
       ctx.fillStyle = lensGrad;
       roundRectPath(ctx, -66, -60, 132, 120, 18);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(150,176,164,' + (0.12 + open * 0.22).toFixed(3) + ')';
+      ctx.strokeStyle = 'rgba(150,190,176,' + (0.16 + open * 0.18).toFixed(3) + ')';
       ctx.lineWidth = 1.2;
       roundRectPath(ctx, -66, -60, 132, 120, 18);
       ctx.stroke();
       if (open > 0.05) {
         ctx.save();
-        ctx.globalAlpha = open * 0.14;
+        ctx.globalAlpha = open * 0.07;
         ctx.strokeStyle = '#d6efe6';
-        ctx.lineWidth = 5;
+        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(-42, -42);
-        ctx.lineTo(-14, -50);
+        ctx.moveTo(-46, -38);
+        ctx.lineTo(-30, -48);
         ctx.stroke();
         ctx.restore();
       }
@@ -6096,9 +6892,12 @@
         ctx.restore();
       }
       // 翻盖镜盖：闭合时向中心盖住镜片，打开时绕外侧铰链翻开
-      const capAng = open * 2.2;
+      const capAng = open * 2.8;
+      const capAlpha = clamp(1 - open / 0.9, 0, 1);
       const drawCap = side => {
+        if (capAlpha <= 0.01) return;
         ctx.save();
+        ctx.globalAlpha = capAlpha;
         ctx.translate(side * 62, 0);
         ctx.rotate(side * capAng);
         const capGrad = ctx.createLinearGradient(0, -58, 0, 58);
@@ -6130,16 +6929,17 @@
       if (this.muzzleT > 0) {
         const k = clamp(this.muzzleT / 0.09, 0, 1);
         const fx = rx + swayX;
-        const fy = ry + 26 + rec * 12 + introY;
+        const fy = ry + 138 + rec * 12 + introY;
+        const flashScale = wId === 'pistol' ? 0.68 : ((wId === 'rpg' || wId === 'atgm' || wId === 'autocannon') ? 1.25 : 1);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const g = ctx.createRadialGradient(fx, fy, 2, fx, fy, 120 * k);
+        const g = ctx.createRadialGradient(fx, fy, 2, fx, fy, 120 * k * flashScale);
         g.addColorStop(0, 'rgba(255,246,214,0.85)');
         g.addColorStop(0.3, 'rgba(240,190,110,0.45)');
         g.addColorStop(1, 'rgba(255,150,60,0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(fx, fy, 120 * k, 0, TAU);
+        ctx.arc(fx, fy, 120 * k * flashScale, 0, TAU);
         ctx.fill();
         ctx.restore();
         ctx.save();
@@ -6160,13 +6960,172 @@
       ctx.restore();
     }
 
-    _drawEffects() {
+    _drawEffects(layer) {
       const ctx = this.ctx;
       const W = VIEW_W;
       const H = VIEW_H;
+      const front = layer === 'front';
       for (const e of this.effects) {
+        if (front !== (e.kind === 'proj')) continue;
         const k = clamp(e.t / e.ttl, 0, 1);
-        if (e.kind === 'shock') {
+        if (e.kind === 'beam') {
+          const a = 1 - k;
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.globalAlpha = a * 0.35;
+          ctx.strokeStyle = e.color;
+          ctx.lineWidth = e.width * 2.4;
+          ctx.beginPath();
+          ctx.moveTo(e.x0, e.y0); ctx.lineTo(e.x1, e.y1);
+          ctx.stroke();
+          ctx.globalAlpha = a;
+          ctx.strokeStyle = e.color;
+          ctx.lineWidth = e.width;
+          ctx.beginPath();
+          ctx.moveTo(e.x0, e.y0); ctx.lineTo(e.x1, e.y1);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = Math.max(1, e.width * 0.35);
+          ctx.beginPath();
+          ctx.moveTo(e.x0, e.y0); ctx.lineTo(e.x1, e.y1);
+          ctx.stroke();
+          ctx.fillStyle = '#fff8dc';
+          ctx.beginPath();
+          ctx.arc(e.x1, e.y1, 4 + k * 10, 0, TAU);
+          ctx.fill();
+          ctx.restore();
+        } else if (e.kind === 'proj') {
+          const u = clamp(e.t / Math.max(0.01, e.dur), 0, 1);
+          // 轨迹计算点（榴弹沿抛物线抬升，制导导弹横向弯曲）
+          const pointAt = tt => {
+            const base = {
+              x: e.x0 + (e.x1 - e.x0) * tt,
+              y: e.y0 + (e.y1 - e.y0) * tt
+            };
+            if (e.arc) base.y -= Math.abs(e.arc) * 4 * tt * (1 - tt);
+            if (e.curve) base.x += Math.sin(tt * Math.PI) * e.curve;
+            return base;
+          };
+          ctx.save();
+          // 明亮尾烟链：沿整条飞行曲线留下清晰烟迹
+          for (let s = 1; s <= 11; s++) {
+            const tt = Math.max(0, u - s * 0.032);
+            if (tt <= 0) continue;
+            const sp = pointAt(tt);
+            ctx.fillStyle = 'rgba(222,226,214,' + (0.46 * (1 - s / 12)).toFixed(3) + ')';
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y, 4 + s * 1.05, 0, TAU);
+            ctx.fill();
+          }
+          const p0 = pointAt(u);
+          const p1 = pointAt(Math.min(1, u + 0.04));
+          const ang = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+          ctx.translate(p0.x, p0.y);
+          ctx.rotate(ang);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const eg = ctx.createRadialGradient(-16, 0, 1, -16, 0, 26);
+          eg.addColorStop(0, 'rgba(255,236,170,0.85)');
+          eg.addColorStop(0.5, 'rgba(255,150,60,0.4)');
+          eg.addColorStop(1, 'rgba(255,120,40,0)');
+          ctx.fillStyle = eg;
+          ctx.beginPath(); ctx.arc(-16, 0, 26, 0, TAU); ctx.fill();
+          ctx.restore();
+          if (e.subtype === 'gl') {
+            ctx.fillStyle = '#4b563d';
+            ctx.strokeStyle = '#10150e';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 9, 0, TAU);
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#d7b26a';
+            ctx.fillRect(-5, -9, 3, 18);
+          } else {
+            const len = e.subtype === 'atgm' ? 42 : 34;
+            ctx.fillStyle = '#cdd4c8';
+            ctx.strokeStyle = '#1a201c';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(len / 2, 0);
+            ctx.lineTo(len / 2 - 8, -5);
+            ctx.lineTo(-len / 2, -5);
+            ctx.lineTo(-len / 2 - 6, 0);
+            ctx.lineTo(-len / 2, 5);
+            ctx.lineTo(len / 2 - 8, 5);
+            ctx.closePath();
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#e08e58';
+            ctx.beginPath();
+            ctx.moveTo(-len / 2 - 4, 0);
+            ctx.lineTo(-len / 2 - 18, -5);
+            ctx.lineTo(-len / 2 - 14, 0);
+            ctx.lineTo(-len / 2 - 18, 5);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        } else if (e.kind === 'boom') {
+          const r = (e.r || 90) * (0.3 + k * 0.9);
+          ctx.save();
+          const g = ctx.createRadialGradient(e.x, e.y, r * 0.1, e.x, e.y, r);
+          g.addColorStop(0, 'rgba(255,246,200,' + (0.55 * (1 - k)).toFixed(3) + ')');
+          g.addColorStop(0.5, hexToRgba(e.color || '#ffae5c', 0.32 * (1 - k)));
+          g.addColorStop(1, hexToRgba(e.color || '#ffae5c', 0));
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, r, 0, TAU);
+          ctx.fill();
+          ctx.globalAlpha = 1 - k;
+          ctx.strokeStyle = e.color || '#ffcf7d';
+          ctx.lineWidth = 6 * (1 - k) + 1.5;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, r * 0.8, 0, TAU);
+          ctx.stroke();
+          ctx.restore();
+        } else if (e.kind === 'foil') {
+          const p = Math.min(1, k * 2.2);
+          const close = 1 - Math.pow(1 - p, 2);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          // 两片二维空间从两侧合拢
+          const halfGap = (1 - close) * 210 + 10;
+          for (const sgn of [-1, 1]) {
+            ctx.save();
+            ctx.translate(e.x + sgn * halfGap, e.y - 20);
+            ctx.fillStyle = 'rgba(120,210,255,0.14)';
+            ctx.strokeStyle = 'rgba(160,235,255,0.8)';
+            ctx.lineWidth = 2;
+            ctx.fillRect(-55, -85, 110, 170);
+            ctx.strokeRect(-55, -85, 110, 170);
+            ctx.restore();
+          }
+          // 压扁后的发光二维薄片
+          const sheetAlpha = k < 0.35 ? close : 1 - (k - 0.35) / 0.65;
+          ctx.globalAlpha = Math.max(0, sheetAlpha);
+          const sx = 90 + k * 160;
+          const sy = Math.max(2, 110 * (1 - close * 0.96));
+          ctx.fillStyle = 'rgba(140,225,255,0.42)';
+          ctx.fillRect(e.x - sx, e.y - 20 - sy * 0.5, sx * 2, sy);
+          ctx.strokeStyle = 'rgba(210,250,255,0.95)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(e.x - sx, e.y - 20 - sy * 0.5, sx * 2, sy);
+          // 被二维化的火柴人剪影（随平面变薄）
+          ctx.save();
+          ctx.translate(e.x, e.y - 20 + 35);
+          const flat = Math.max(0.03, 1 - close * 0.97);
+          ctx.scale(1, flat);
+          ctx.strokeStyle = '#e6fbff';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, -52, 9, 0, TAU);
+          ctx.moveTo(0, -43); ctx.lineTo(0, -18);
+          ctx.moveTo(-14, -36); ctx.lineTo(14, -36);
+          ctx.moveTo(0, -18); ctx.lineTo(-10, 0);
+          ctx.moveTo(0, -18); ctx.lineTo(10, 0);
+          ctx.stroke();
+          ctx.restore();
+          ctx.restore();
+        } else if (e.kind === 'shock') {
           ctx.save();
           ctx.fillStyle = 'rgba(140,224,232,' + (0.14 * (1 - k)).toFixed(3) + ')';
           ctx.fillRect(0, 0, W, H);
@@ -6551,31 +7510,65 @@
             ctx.fill();
           }
           ctx.restore();
+        } else if (e.kind === 'meleeBoom') {
+          ctx.save();
+          ctx.globalAlpha = (1 - k) * 0.8;
+          ctx.strokeStyle = '#ffd08a';
+          ctx.lineWidth = 5 * (1 - k) + 1;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 40 + k * 320, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.stroke();
+          ctx.strokeStyle = '#ff8a5c';
+          for (let i = 0; i < 8; i++) {
+            const a = Math.PI * (1.1 + i * 0.11);
+            ctx.beginPath();
+            ctx.moveTo(e.x + Math.cos(a) * 40, e.y + Math.sin(a) * 40);
+            ctx.lineTo(e.x + Math.cos(a) * (90 + k * 260), e.y + Math.sin(a) * (90 + k * 260));
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else if (e.kind === 'nukeBoom') {
+          ctx.save();
+          const r = 40 + k * 680;
+          const g = ctx.createRadialGradient(e.x, e.y, r * 0.1, e.x, e.y, r);
+          g.addColorStop(0, 'rgba(255,240,180,' + (0.42 * (1 - k)).toFixed(3) + ')');
+          g.addColorStop(0.5, 'rgba(255,140,50,' + (0.3 * (1 - k)).toFixed(3) + ')');
+          g.addColorStop(1, 'rgba(200,50,30,0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, W, H);
+          ctx.globalAlpha = 1 - k;
+          ctx.strokeStyle = '#ffcf6e';
+          ctx.lineWidth = 14 * (1 - k) + 2;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, r, 0, TAU);
+          ctx.stroke();
+          ctx.restore();
         } else if (e.kind === 'enemyShot') {
           const a = 1 - k;
+          const lw = e.lw || 3;
           ctx.save();
           ctx.lineCap = 'round';
           ctx.globalAlpha = clamp(a, 0, 1);
           ctx.strokeStyle = 'rgba(2,7,11,0.65)';
-          ctx.lineWidth = 8;
+          ctx.lineWidth = lw * 2.5;
           ctx.beginPath();
           ctx.moveTo(e.x0, e.y0);
           ctx.lineTo(e.x1, e.y1);
           ctx.stroke();
           ctx.strokeStyle = hexToRgba(e.color, 0.42);
-          ctx.lineWidth = 8;
+          ctx.lineWidth = lw * 2.5;
           ctx.beginPath();
           ctx.moveTo(e.x0, e.y0);
           ctx.lineTo(e.x1, e.y1);
           ctx.stroke();
           ctx.strokeStyle = e.color;
-          ctx.lineWidth = 3;
+          ctx.lineWidth = lw;
           ctx.beginPath();
           ctx.moveTo(e.x0, e.y0);
           ctx.lineTo(e.x1, e.y1);
           ctx.stroke();
           ctx.strokeStyle = '#fff7dc';
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = Math.max(0.8, lw * 0.5);
           ctx.beginPath();
           ctx.moveTo(e.x0, e.y0);
           ctx.lineTo(e.x1, e.y1);
@@ -6585,7 +7578,7 @@
           const hy = e.y0 + (e.y1 - e.y0) * hp;
           ctx.fillStyle = '#fff8dc';
           ctx.beginPath();
-          ctx.arc(hx, hy, 5.5, 0, TAU);
+          ctx.arc(hx, hy, Math.max(2, lw * 1.8), 0, TAU);
           ctx.fill();
           ctx.globalAlpha = a * 0.55;
           ctx.strokeStyle = e.color;
@@ -6738,6 +7731,7 @@
       this._drawRadar(session);
       this._drawVitals(session);
       this._drawItems(session);
+      this._drawWeaponSelector(session);
       if (this.showKeyboard) this._drawKeyboard(session);
       this._drawToasts();
       this._drawHint();
@@ -7037,6 +8031,45 @@
       ctx.restore();
     }
 
+    // 右下角紧凑 3×3 武器栏：避开底部道具槽与字母键盘，支持点击切换（不标 1–9 以免与道具键混淆）
+    _drawWeaponSelector(session) {
+      const ctx = this.ctx;
+      const activeIdx = this.getWeaponIndex();
+      const cur = PLAYER_WEAPONS[activeIdx];
+      this._panel(992, 522, 268, 136, cur.color);
+      ctx.save();
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left';
+      ctx.font = '700 11px ' + FONT_UI;
+      ctx.fillStyle = this.colors.muted;
+      ctx.fillText('主武器（点击切换）', 1002, 542);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = cur.color;
+      ctx.font = '700 10.5px ' + FONT_MONO;
+      ctx.fillText('Tab / 滚轮 / [ ]', 1250, 542);
+      for (let i = 0; i < PLAYER_WEAPONS.length; i++) {
+        const w = PLAYER_WEAPONS[i];
+        const r = this._weaponCellRect(i);
+        const on = i === activeIdx;
+        roundRectPath(ctx, r.x, r.y, r.w, r.h, 5);
+        ctx.fillStyle = on ? hexToRgba(w.color, 0.26) : 'rgba(8,14,16,0.78)';
+        ctx.fill();
+        ctx.strokeStyle = on ? w.color : 'rgba(150,168,158,0.22)';
+        ctx.lineWidth = on ? 1.8 : 1;
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = (on ? '800 ' : '600 ') + (w.name.length >= 5 ? '10.5px ' : '11.5px ') + FONT_UI;
+        ctx.fillStyle = on ? '#f4f8f0' : this.colors.text;
+        ctx.fillText(w.name, r.x + r.w / 2, r.y + r.h / 2 + 0.5);
+      }
+      ctx.restore();
+    }
+
+    notifyWeaponSwitch(name, color) {
+      this._toast('切换武器：' + name, '按敌人字母开火 · Tab / 滚轮换枪', color || this.colors.teal, 'weaponSwitch', 1.35);
+    }
+
     _drawItems(session) {
       const ctx = this.ctx;
       const P = this.colors;
@@ -7173,7 +8206,7 @@
       const ctx = this.ctx;
       const P = this.colors;
       const alpha = Math.min(1, this.hintT / 1.2);
-      const text = 'A–Z 按字母射击   ·   1–3 使用道具   ·   每 5 击败自动前进   ·   Esc 暂停';
+      const text = 'A–Z 射击   ·   Tab/滚轮/[ ] 换枪   ·   1–3 道具   ·   Esc 暂停';
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.font = '600 13px ' + FONT_UI;
@@ -7297,6 +8330,23 @@
         }
         if (isEnter) return;
 
+        // 换枪快捷键：Tab / [ / ]（避开 A–Z 射击字母与 1–3 道具键）
+        if (code === 'Tab' || key === 'Tab') {
+          e.preventDefault();
+          if (!e.repeat && this.cb.onCycleWeapon) this.cb.onCycleWeapon(1);
+          return;
+        }
+        if (code === 'BracketLeft' || key === '[') {
+          e.preventDefault();
+          if (!e.repeat && this.cb.onCycleWeapon) this.cb.onCycleWeapon(-1);
+          return;
+        }
+        if (code === 'BracketRight' || key === ']') {
+          e.preventDefault();
+          if (!e.repeat && this.cb.onCycleWeapon) this.cb.onCycleWeapon(1);
+          return;
+        }
+
         // 数字键 1–3：主键盘、小键盘与非 QWERTY 布局都可用
         let slot = -1;
         const m = /^(?:Digit|Numpad)([1-3])$/.exec(code);
@@ -7342,6 +8392,13 @@
       this.settings = new SettingsStore();
       this.audio = new AudioSynth(this.settings);
       this.renderer = new Renderer(canvas, ctx);
+      this.playerWeaponId = this._loadPlayerWeapon();
+      this.renderer.setWeapon(this.playerWeaponId);
+      this.renderer.onWeaponFire = (id, kind) => {
+        if (kind !== 'blade') this.audio.shootWeapon(id);
+      };
+      this.renderer.onAimKill = cause => this.audio.kill(cause);
+      this._wheelLockUntil = 0;
       this.state = 'menu';
       this.session = null;
       this.accum = 0;
@@ -7357,6 +8414,7 @@
         onGesture: () => this._onUserGesture(),
         onLetter: letter => this._onLetter(letter),
         onItem: slot => this._onItem(slot),
+        onCycleWeapon: delta => this.cyclePlayerWeapon(delta),
         onPauseToggle: () => this.togglePause(),
         onConfirm: () => this._onConfirm()
       });
@@ -7447,6 +8505,28 @@
       this.ui.menuQualityToggle.addEventListener('click', toggleQuality);
       this.ui.pauseQualityToggle.addEventListener('click', toggleQuality);
 
+      this.canvas.addEventListener('wheel', e => {
+        if (this.state !== 'playing') return;
+        e.preventDefault();
+        this._onUserGesture();
+        const now = performance.now();
+        if (now < this._wheelLockUntil || Math.abs(e.deltaY) < 3) return;
+        this._wheelLockUntil = now + 120;
+        this.cyclePlayerWeapon(e.deltaY > 0 ? 1 : -1);
+      }, { passive: false });
+      this.canvas.addEventListener('mousedown', e => {
+        if (this.state !== 'playing' || e.button !== 0) return;
+        const rect = this.canvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const lx = (e.clientX - rect.left) * VIEW_W / rect.width;
+        const ly = (e.clientY - rect.top) * VIEW_H / rect.height;
+        const idx = this.renderer.hitWeaponCell(lx, ly);
+        if (idx >= 0) {
+          this._onUserGesture();
+          this.setPlayerWeapon(idx);
+          e.preventDefault();
+        }
+      });
       window.addEventListener('resize', () => {
         this.renderer.resize();
       });
@@ -7562,6 +8642,7 @@
         this.accum = 0;
         this.lastTime = performance.now();
         this.renderer.reset();
+        this.renderer.setWeapon(this.playerWeaponId);
         this.renderer.setOptions({ colorBlind: this.settings.data.colorBlind, quality: this.settings.data.quality });
         this.renderer.resize();
         this._blurActive();
@@ -7651,6 +8732,46 @@
       this.ui.resSpeed.textContent = result.speedLevel + ' 档';
     }
 
+    // ---------- 主武器切换：持久化独立于 letterfire_settings，不改动按键设置结构 ----------
+    _loadPlayerWeapon() {
+      try {
+        const raw = window.localStorage.getItem(CONFIG.WEAPON_STORAGE_KEY);
+        if (raw && PLAYER_WEAPONS.some(w => w.id === raw)) return raw;
+      } catch (err) { /* 隐私模式下回退默认步枪 */ }
+      return 'rifle';
+    }
+
+    setPlayerWeapon(idOrIndex) {
+      let id = 'rifle';
+      if (typeof idOrIndex === 'number' && Number.isFinite(idOrIndex)) {
+        const idx = clamp(Math.round(idOrIndex), 0, PLAYER_WEAPONS.length - 1);
+        id = PLAYER_WEAPONS[idx].id;
+      } else {
+        const found = PLAYER_WEAPONS.find(w => w.id === idOrIndex);
+        if (found) id = found.id;
+      }
+      const changed = this.playerWeaponId !== id;
+      this.playerWeaponId = id;
+      this.renderer.setWeapon(id);
+      try { window.localStorage.setItem(CONFIG.WEAPON_STORAGE_KEY, id); } catch (err) { /* 内存态继续可用 */ }
+      if (changed && this.state === 'playing') {
+        const def = PLAYER_WEAPONS.find(w => w.id === id) || PLAYER_WEAPONS[1];
+        this.audio.ui();
+        this.renderer.notifyWeaponSwitch(def.name, def.color);
+      }
+      return id;
+    }
+
+    cyclePlayerWeapon(delta) {
+      if (this.state !== 'playing') return this.playerWeaponId;
+      const n = PLAYER_WEAPONS.length;
+      const cur = PLAYER_WEAPONS.findIndex(w => w.id === this.playerWeaponId);
+      const base = cur >= 0 ? cur : 1;
+      const step = Number(delta) < 0 ? -1 : 1;
+      const next = ((base + step) % n + n) % n;
+      return this.setPlayerWeapon(next);
+    }
+
     // ---------- 对局输入：只在 playing 生效 ----------
     _onLetter(letter) {
       if (this.state !== 'playing' || !this.session) return;
@@ -7667,9 +8788,11 @@
       if (this.session) this.renderer.handleEvent(type, data, this.session);
       const a = this.audio;
       switch (type) {
-        case 'shoot': a.shoot(); break;
+        case 'shoot': break;
         case 'dry': a.dry(); break;
-        case 'kill': a.kill(data.cause); break;
+        case 'kill':
+          if (data.cause !== 'typing' && data.cause !== 'blade') a.kill(data.cause);
+          break;
         case 'spawn': a.spawn(); break;
         case 'reroll': a.reroll(); break;
         case 'itemGain': a.reward(); break;
@@ -7682,8 +8805,8 @@
         case 'net': a.net(); break;
         case 'bird': a.bird(); break;
         case 'birdStrike': a.birdStrike(); break;
-        case 'windup': a.windup(); break;
-        case 'enemyAttack': a.enemyAttack(); break;
+        case 'windup': a.windup(data.weapon); break;
+        case 'enemyAttack': a.enemyAttack(data.weapon); break;
         case 'advanceStart': a.advanceStart(); break;
         case 'advanceEnd': a.advanceEnd(); break;
         case 'hurt': a.hurt(data.absorbed > 0 && data.hpLoss <= 0); break;
@@ -7733,6 +8856,7 @@
     snapshot() {
       return {
         state: this.state,
+        weaponId: this.playerWeaponId,
         settings: Object.assign({}, this.settings.data),
         fps: Number(this.fps.toFixed(2)),
         frames: this.frameCount,
